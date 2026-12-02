@@ -85,9 +85,11 @@ const LINK_VERBS = ["link", "unlink"];
 // internal emitter the entry it writes calls.
 const BEACON_VERBS = ["hooks", "beacon"];
 
-// The device-pairing verbs. Declared between the diagnostics and the crew, because that is where
-// they sit in the table, and grouped separately for the same reason as the two above.
-const PAIRING_VERBS = ["pair", "devices"];
+// The device-pairing verbs, and the named client tokens beside them (M109 spec 01). Declared between the
+// diagnostics and the crew, because that is where they sit in the table, and grouped separately for the
+// same reason as the two above. `token` writes the client token file of this host's real state dir;
+// cli/token.test.ts drives every sub-verb against a scratch folder.
+const PAIRING_VERBS = ["pair", "devices", "token"];
 
 // The push-subscription verb (#104). `push-test` sits in SHELL_VERBS above — it is the shell's, and
 // keeps its spelling — while `push` is the tree that grew around it, declared next to `devices`
@@ -115,8 +117,10 @@ const SESSIONS_VERBS = [SESSIONS_VERB];
 const WALKY_VERBS = ["walky"];
 // The hill (M96), declared right after `walky`: an agent posts a decision over the same socket.
 const HILL_VERBS = ["asks", "hill"];
+/** The local door's switch, and its self-check child (ADR 0181). */
+const DOOR_VERBS = ["door", "_door-probe"];
 // The local API's command face (M105), declared right after `hill`.
-const API_VERBS = ["api"];
+const API_VERBS = ["api", "mcp"];
 // `theme check` (M59 spec 05), declared after `walky`. It reads files and touches no state.
 const THEME_VERBS = ["theme"];
 // The manual, printed out of the binary: `collie skill` for an AI agent, `collie docs` for the
@@ -147,6 +151,7 @@ describe("the verb table", () => {
       ...SESSIONS_VERBS,
       ...WALKY_VERBS,
       ...HILL_VERBS,
+      ...DOOR_VERBS,
       ...API_VERBS,
       ...THEME_VERBS,
       ...CREW_VERBS,
@@ -166,6 +171,8 @@ describe("the verb table", () => {
       "beacon",
       // `collie hill` is gone (ADR 0179): it only names the new verb of each old one.
       "hill",
+      // The local door's self-check child: the bridge spawns it against its own socket (bridge/door/probe.ts).
+      "_door-probe",
       // The `crew` alias. Dispatchable, but never named in the usage line (ADR 0038).
       "pack",
     ]);
@@ -512,6 +519,7 @@ describe("the subcommand trees", () => {
       "hooks",
       "beacon",
       "devices",
+      "token",
       "push",
       "stt",
       "config",
@@ -674,6 +682,9 @@ describe("exit codes", () => {
       // `api` dials the local API socket of this host's own running bridge, when a trick is on there.
       // cli/api.test.ts drives it against a scratch socket.
       ...API_VERBS,
+      // `door` writes the switch in this host's real state dir and waits for its running bridge; `_door-probe`
+      // dials a socket. cli/door.test.ts and bridge/door/ drive both against scratch folders.
+      ...DOOR_VERBS,
       // `sessions` dials this host's own running bridge for its snapshot. cli/sessions.test.ts drives it against a fake fetch.
       ...SESSIONS_VERBS,
     ];

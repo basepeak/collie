@@ -69,6 +69,7 @@ import type {
   NotificationsClearResponse,
   CacheWatchState,
   FolderBrowseResponse,
+  FolderCompleteResponse,
   FoldersResponse,
   LaunchersResponse,
   LaunchCheckResponse,
@@ -1775,14 +1776,19 @@ export async function getSendReceipts(paneId: string, scope?: Scope): Promise<Se
 }
 
 /**
- * GET /api/report/context (ADR 0123): this machine's setup for a problem report, and with `screen` the
- * pane's last rows, masked by the bridge. A paired device's read; it changes nothing. This machine's
+ * GET /api/report/context (ADR 0123): this machine's setup for a problem report, with `screen` the
+ * pane's last rows, masked by the bridge, and with `silhouette` the screen's shape, blanked by the bridge. A paired device's read; it changes nothing. This machine's
  * own panes only: the bridge refuses a crew member's pane, so the sheet does not ask for one.
  */
-export async function getReportContext(paneId: string | null, screen: boolean, scope?: Scope): Promise<ReportContext> {
+export async function getReportContext(paneId: string | null, screen: boolean, scope?: Scope, silhouette?: { readonly requestIds: readonly string[] }): Promise<ReportContext> {
   const params = new URLSearchParams();
   if (paneId !== null) params.set("pane", paneId);
   if (screen) params.set("screen", "1");
+  // The screen's shape (amendment 2026-11-25): blanked in the bridge; the request ids pick the screen Collie judged.
+  if (silhouette !== undefined) {
+    params.set("shape", "1");
+    for (const id of silhouette.requestIds.slice(0, 10)) params.append("request", id);
+  }
   const query = params.toString();
   const got = await req<JsonObject>(withScope(`/api/report/context${query === "" ? "" : `?${query}`}`, scope));
   const context = readReportContext(got);
@@ -2657,6 +2663,18 @@ export function fetchFolderBrowse(text: string, scope?: Scope, signal?: AbortSig
   return filesRead<FolderBrowseResponse>(`/api/folders/browse${q}`, scope, signal);
 }
 
+/**
+ * GET /api/folders/complete — the New page's Folder field completion while a person types, on THIS
+ * scope's host: the sub-folder names of the folder before the text's last `/` that match the text after
+ * it (bridge/folder-browse.ts `completeFolders`). Names only. Read on the browser's gate, so it answers
+ * as a Files read does: a body (an empty one for every refusal past the gate), `stale` for a machine
+ * that predates the route, and the two 403s for a device the gate refuses. The field shows a list for a
+ * body with names and nothing for anything else.
+ */
+export function fetchFolderComplete(text: string, scope?: Scope, signal?: AbortSignal): Promise<FilesAnswer<FolderCompleteResponse>> {
+  return filesRead<FolderCompleteResponse>(`/api/folders/complete?${new URLSearchParams({ path: text }).toString()}`, scope, signal);
+}
+
 /** POST /api/folders/star body — a named contract so `starFolder` infers against it. */
 interface StarFolderBody {
   folder: string;
@@ -3448,27 +3466,18 @@ function registryStatusOf(value: JsonValue): ThemeRegistryStatus {
 
 // ── THE HOST'S SPEECH PROVIDER (ADR 0097) ─────────────────────────────────────────────────────
 
-/**
- * A Codex switch runs the honest-first identity probe on the host, which may take as long as one
- * transcription (two minutes at most, bridge/stt/codex.ts) plus the sign-in check. The others are quick.
- */
-const STT_HOST_SWITCH_TIMEOUT_MS = 150_000;
-
-/** Which provider the host runs, who set it, and which of the three choices Settings may make. A read. */
+/** Which provider the host runs, who set it, and which of the two choices Settings may make. A read. */
 export function fetchSttHost(signal?: AbortSignal): Promise<SttHostStatus> {
   return req<SttHostStatus>("/api/stt/host", { signal });
 }
 
 /**
- * Switch the host's speech provider (write-gated): Whistle, Codex or Off, and nothing else. Codex needs
- * `consent`, the id of the consent text this app showed and the person accepted (lib/stt-consent.ts).
- * A refusal carries a `stt.*` code, which {@link describeThrownError} says in the operator's language.
+ * Switch the host's speech provider (write-gated): Whistle or Off, and nothing else. A refusal carries a `stt.*` code, which {@link describeThrownError} says in the operator's language.
  */
-export function setSttHost(provider: SttHostChoice, consent?: string): Promise<SttHostStatus> {
+export function setSttHost(provider: SttHostChoice): Promise<SttHostStatus> {
   return req<SttHostStatus>("/api/stt/host", {
     method: "PUT",
-    body: JSON.stringify(consent === undefined ? { provider } : { provider, consent }),
-    timeoutMs: provider === "codex" ? STT_HOST_SWITCH_TIMEOUT_MS : undefined,
+    body: JSON.stringify({ provider }),
   });
 }
 

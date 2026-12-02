@@ -36,6 +36,15 @@ describe("the Next up offer", () => {
     expect(nextUpOf(board, pick("ak_a1", "ak_a2", "ak_b1"))).toMatchObject({ kind: "send", answered: 2, total: 2, session: { key: askAddress("w1:p1") } });
   });
 
+  it("skips an ask whose session ended, and the Send of a session that holds one", () => {
+    const ended = askDecision({ id: "ak_a0", address: askAddress("w1:p1"), at: HILL_T0 - 1, endedAt: HILL_T0 + 5 });
+    const board = sessions(ended, A1, B1);
+    expect(nextUpOf(board, new Map())).toMatchObject({ kind: "ask", ask: { id: "ak_a1" } });
+    expect(nextUpOf(board, pick("ak_a1"))).toMatchObject({ kind: "ask", ask: { id: "ak_b1" } });
+    expect(nextUpOf(board, pick("ak_a1", "ak_b1"))).toMatchObject({ kind: "send", session: { key: askAddress("w1:p2") } });
+    expect(nextUpOf(sessions(ended), new Map())).toBeNull();
+  });
+
   it("is nothing when no ask is open", () => {
     expect(nextUpOf([], new Map())).toBeNull();
     expect(openAskCount([])).toBe(0);
@@ -95,8 +104,8 @@ describe("the counts of the page", () => {
     expect(headerAsksWords(5, 3)).toBe("5 open in 3 sessions");
   });
 
-  it("says the section line, the answered part only when there is one", () => {
-    expect(sectionCountWords(5, 1)).toBe("5 open · 1 answered");
+  it("says the section line, the picked part only when there is one", () => {
+    expect(sectionCountWords(5, 1)).toBe("5 open · 1 picked");
     expect(sectionCountWords(5, 0)).toBe("5 open");
   });
 });

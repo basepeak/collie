@@ -276,10 +276,8 @@ const CARD_FIXTURES = {
     // README: notes composer focused inside the ask card — a real dialog
     modals: [
       "codex--ask-notes-focused.txt",
-      // Codex 0.162.1 pickers: no grammar reads them yet, so the unread card covers them. The
-      // /resume list is read (session-picker.ts) and lifts as a menu, so it is not here.
-      "codex--v0162-picker-model.txt",
-      "codex--v0162-picker-permissions.txt",
+      // The Codex 0.162.1 `/model` and `/permissions` pickers are not here: they lift as a pointed list
+      // (codex/picker.ts), as the /resume list lifts as a menu (session-picker.ts).
       // Codex 0.167.0's agent command center (`codex agents`, `/agents`, `←` on an empty box, and the
       // trust prompt's `esc back`): a full-screen task list nothing lifts, `esc back` its way out.
       "codex--v0167-command-center--w120.txt",
@@ -371,6 +369,12 @@ const CARD_FIXTURES = {
       "omp--v18-4-resume-nomatch.txt",
       // omp 18.17.0's `/usage` dashboard, a full-screen modal nothing lifts (lab, 2026-11-06).
       "omp--v18-17-0-usage-dashboard--w120.txt",
+      // omp 19's Ask form with the keys (omp/ask-form.ts) where no card answers it: a form of several
+      // questions, and the review page with no answer (Enter there sends none). A one-question form lifts.
+      "omp--v19-0-0-ask-multi--w120.txt",
+      "omp--v19-0-0-ask-review-empty--w120.txt",
+      "omp--v19-1-1-ask-multi--w89.txt",
+      "omp--v19-2-0-ask-multi--w89.txt",
       // omp 18.18.0's `nerd` review with every question unanswered: ask.ts reads only a complete review.
       "omp--v18-18-0-nerd-ask-review-unanswered--w250.txt",
       // omp 18.18.2's batch review with questions still unanswered: never lifted (lab, 2026-11-09).

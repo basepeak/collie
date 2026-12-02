@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils";
 
 // ONE ANSWER CARD OF AN ASK (Asks build 2, 2026-11-23). The look is `OptionButton`'s (`optionSurface`): a bordered face
 // that reads as a control, and the digit of its key (`KeyBadge`) as a small square on the top-left edge. The digit and
-// the neutral "Recommended" badge, or "Answered" once the card is the answer, sit ABSOLUTELY on the top edge, so nothing
+// the neutral "Recommended" badge, or "Picked" once the card is the pick held here, sit ABSOLUTELY on the top edge, so nothing
 // of the card's content moves for them (DESIGN.md §2). The border is one pixel in every state: only its colour changes
 // (the chosen card is `border-primary bg-primary/10`, the selected tone of `optionSurface`). Nothing is green before an
-// answer; the answered card wears `Badge ok`.
+// answer; the picked card wears `Badge ok` while its session lives, and the neutral `Badge value` once it ended.
 //
 // EVERY CARD HAS ITS RESERVED PARTS. The badge slot is one `OneOf`, sized by the widest of its words; the line at the foot
 // is 16px tall and holds "Note: ..." when the card is answered with a note, and is empty otherwise; "Your own answer" and
@@ -46,9 +46,11 @@ export interface AskAnswerCardProps {
   recommended?: boolean;
   /** The card is the answer marked on this phone. */
   answered: boolean;
+  /** The ask's session ended (`isEnded`): a marked answer cannot be sent, so its "Picked" badge is neutral, not green. */
+  ended?: boolean;
   /** The note of an answered option card, drawn on one line in the foot. */
   note?: string;
-  /** The card's own line while it is not answered ("Write what the agent should do instead."), and the text once it is. */
+  /** The card's own line while it is not answered ("Describe what the agent should do instead."), and the text once it is. */
   line?: string;
   text?: string;
   /** The confirm sheet is open on this card: it stays marked above the sheet. */
@@ -74,12 +76,12 @@ export function noteLine(note: string): string {
   return note.replace(/\s+/gu, " ").trim();
 }
 
-export function AskAnswerCard({ kind, number, title, does, cost, why, recommended = false, answered, note, line, text, picked = false, disabled = false, intent, onPick }: AskAnswerCardProps): ReactNode {
+export function AskAnswerCard({ kind, number, title, does, cost, why, recommended = false, answered, ended = false, note, line, text, picked = false, disabled = false, intent, onPick }: AskAnswerCardProps): ReactNode {
   useLocale();
   const on = answered || picked;
   const own = kind !== "option";
   const folded = note === undefined ? "" : noteLine(note);
-  const badge = answered ? "answered" : recommended ? "recommended" : null;
+  const badge = answered ? "picked" : recommended ? "recommended" : null;
   return (
     <div data-slot="ask-card" data-intent={intent} data-kind={kind} data-state={answered ? "answered" : picked ? "picked" : "rest"} className="relative scroll-mt-4">
       <button
@@ -89,7 +91,7 @@ export function AskAnswerCard({ kind, number, title, does, cost, why, recommende
         onClick={onPick}
         className={cn(optionSurface(on ? "selected" : "default"), "min-h-12 flex-col items-stretch gap-2 px-3.5 pb-2.5 pt-5 shadow-none disabled:opacity-100", own && "border-dashed", on ? CHOSEN_HOVER : REST_HOVER, "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
       >
-        {answered && <span className="sr-only">{t("asks.card.answered")}. </span>}
+        {answered && <span className="sr-only">{t("asks.card.picked")}. </span>}
         {recommended && !answered && <span className="sr-only">{t("asks.card.recommended")}. </span>}
         <span data-slot="ask-card-title" className="font-content block break-words text-[17px] font-semibold leading-tight text-balance text-foreground">
           {title}
@@ -134,12 +136,12 @@ export function AskAnswerCard({ kind, number, title, does, cost, why, recommende
               ),
             },
             {
-              key: "answered",
+              key: "picked",
               node: (
                 <span className="inline-flex rounded-md bg-background">
-                  <Badge variant="ok" data-slot="ask-badge-answered">
-                    <Icon name="done" aria-hidden className="size-3.5 shrink-0" />
-                    {t("asks.card.answered")}
+                  <Badge variant={ended ? "value" : "ok"} data-slot="ask-badge-picked" data-tone={ended ? "neutral" : "ok"}>
+                    {!ended && <Icon name="done" aria-hidden className="size-3.5 shrink-0" />}
+                    {t("asks.card.picked")}
                   </Badge>
                 </span>
               ),

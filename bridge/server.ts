@@ -5,12 +5,42 @@ import { basename, dirname, extname, isAbsolute, join, normalize, sep } from "no
 import { createAccessGate, DOOR_PRESETS, FORWARDING_HEADERS } from "./access-jwt.ts";
 import type { Accounts } from "./accounts-routes.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
-import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
+import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJson, parseJsonObject } from "../web/src/lib/json.ts";
 import type { ActivityLedger } from "./activity.ts";
 import { type AuditDetail, type AuditEntry, AuditLog } from "./audit.ts";
 import { recordRefusal, withRefusal, type RefusalReason } from "./refusal.ts";
 import { API_VERSION } from "../web/src/lib/api-version.ts";
 import { isLoopbackBindHost, type Config } from "./config.ts";
+import { DoorKeyReceipts } from "./door/key-receipts.ts";
+import type { DoorHandler } from "./door/listener.ts";
+import { doorCallerOf } from "./door/mark.ts";
+import { doorRefusal } from "./door/refusals.ts";
+import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRoute } from "./door/routes.ts";
+import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
+import { refusal as clientRefusal, type ClientAnswer, type ClientSend } from "./walky/client-send.ts";
+import { askRefusal, CLIENT_ASK_BODY_MAX, type AskAnswer, type ClientAsks } from "./hill/client-ask.ts";
+import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isControlRow, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
+import {
+  ClientControl,
+  tokenMay,
+  CONTROL_REFUSALS,
+  controlRefusal,
+  controlRefusalBody,
+  type CloseOutcome,
+  type ControlAnswer,
+  type ControlLaunchBody,
+  type ControllingClient,
+  type LaunchOutcome,
+} from "./client-control.ts";
+import { idOf } from "./api/ids.ts";
+import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
+import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
+import { chatLinesOf, type ChatLine, type ChatRead, type ClientDoorAnswer, type McpClientDoor, type McpControlDoor, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
+import type { ApiWorld } from "./api/world.ts";
+import { buildTable, holds } from "./api/operations.ts";
+import type { EventBus } from "./events/bus.ts";
+import { clientNow, runAsClient, type ClientRecord } from "./client-mark.ts";
+import { OwnerWrites } from "./owner-client.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -50,7 +80,7 @@ import { computeEtag, gzipJsonResponse, notModified, wantsGzip } from "./http-ca
 import { pluginRoot } from "./root.ts";
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs, type NotifyPrefsStore } from "./notify-prefs.ts";
 import { paneClears, paneTag, type NotificationCoordinator } from "./notifications.ts";
-import { browseFolders, type FolderBrowseContext } from "./folder-browse.ts";
+import { browseFolders, COMPLETE_TIMEOUT_MS, completeFolders, NO_COMPLETION, splitCompleteText, type FolderBrowseContext } from "./folder-browse.ts";
 import { MAX_FAVOURITES, MAX_FOLDER_CHARS, type FolderSurface } from "./folders.ts";
 import { isValidWorktreeBranch } from "./worktree-branch.ts";
 import { createHarnessProbe, type HarnessProbe } from "./harness-launch.ts";
@@ -182,7 +212,7 @@ import {
 } from "./update-action.ts";
 import { type ReleaseLine, type UpdateLineRecord, withLine } from "./update-line.ts";
 import { parseTelemetryRequest, parseTroubleBody, type Telemetry } from "./telemetry.ts";
-import { REPORT_SCREEN_ROWS, reportDoctorRows, reportScreen, type DoctorRowSource, type ReportContext, type ReportDoctorRow } from "./report.ts";
+import { REPORT_SCREEN_ROWS, reportDoctorRows, reportScreen, type DoctorRowSource, type ReportContext, type ReportDoctorRow, type ReportSilhouette } from "./report.ts";
 import type { StateEngine } from "./state-engine.ts";
 import { adapterFor, buildJournalRegistry, journalAgentName } from "./journal/registry.ts";
 import { readClaudeSubagent } from "./journal/claude.ts";
@@ -198,7 +228,10 @@ import type { SurfaceTotals } from "./surface/counters.ts";
 import { SURFACE_VERSION } from "../web/src/lib/surface/surface.ts";
 import { gateFor, isPaneBusy } from "./surface/key-gate.ts";
 import { PANE_BUSY } from "./surface/pane-lock.ts";
-import { BOX_CHANGED, type SendProtocol, type SendRequest } from "./surface/protocol.ts";
+import { BOX_CHANGED, SEND_READ_LINES, type SendProtocol, type SendRequest } from "./surface/protocol.ts";
+import { silhouetteAnswer } from "./report-shape.ts";
+import { parseAnsi } from "../web/src/lib/ansi.ts";
+import { splitLines } from "../web/src/lib/blocks.ts";
 import type { AskAnswerer } from "./surface/ask.ts";
 import type { ClearService } from "./surface/clear.ts";
 import type { DequeueAsk, DequeueJournal, DequeueService } from "./surface/dequeue.ts";
@@ -264,7 +297,7 @@ import { placeTrickSessions } from "./tricks/panes.ts";
 import type { TricksSurface } from "./tricks/service.ts";
 import { TRICKS_OFF_LINE } from "../web/src/lib/tricks/schema.ts";
 import { snapshotPlan } from "./crew/merge.ts";
-import { selectHostFrom, type HostSelector } from "./crew/registry.ts";
+import { HOST_PARAM, selectHostFrom, type HostSelector } from "./crew/registry.ts";
 import { crewHerdTagFor } from "./crew/tags.ts";
 import { machineHost } from "./crew/machine-host.ts";
 import type { CrewHandler, CrewSurface } from "./crew/router.ts";
@@ -276,9 +309,8 @@ import { mathGet, mathRemove, mathServeRoot, mathStart } from "./math/http.ts";
 import { createMathPackStore, type MathPackStore } from "./math/store.ts";
 import { themeRegistryGet, themeRegistryRefresh } from "./themes/registry-http.ts";
 import { createThemeRegistryStore, registryUrlFromEnv, THEME_REGISTRY_URL_ENV, type ThemeRegistryStore } from "./themes/registry.ts";
-import type { CodexDetector } from "./stt/codex-detect.ts";
 import { HOST, isInside } from "./host.ts";
-import { createHostCodexDetector, sttHostGet, sttHostPut, type SttHostRouteDeps } from "./stt/host-http.ts";
+import { sttHostGet, sttHostPut, type SttHostRouteDeps } from "./stt/host-http.ts";
 import {
   modelResponse,
   whistleGet,
@@ -324,6 +356,7 @@ import type {
   OperatorQuickReplyRow,
   CrewStatusResponse,
   FolderBrowseResponse,
+  FolderCompleteResponse,
   FoldersResponse,
   Launcher,
   LaunchersResponse,
@@ -484,6 +517,32 @@ const HSTS = "max-age=63072000";
 export function arrivedOverHttps(req: Request): boolean {
   if (req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https") return true;
   return req.url.startsWith("https:");
+}
+
+/**
+ * Wrap the request handler so every answer to a CLIENT token carries `Collie-Api: experimental; v=1` (M109
+ * spec 02). The client is read BEFORE the handler runs: a token revoked while its wait was open still gets the
+ * marker on the answer that ends the wait. A paired device, the local key and an unknown bearer get none, and no
+ * body changes.
+ */
+export function withClientMark(
+  pairing: PairingGate | undefined,
+  handler: (req: Request) => Promise<Response>,
+): (req: Request) => Promise<Response> {
+  return async (req) => {
+    const client = clientOf(req, pairing);
+    const res = await handler(req);
+    if (client === null) return res;
+    try {
+      res.headers.set(API_MARKER_HEADER, API_MARKER);
+      return res;
+    } catch {
+      // A response whose headers are frozen (a forwarded one can be): the same answer, rebuilt with the marker.
+      const headers = new Headers(res.headers);
+      headers.set(API_MARKER_HEADER, API_MARKER);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    }
+  };
 }
 
 /** Wrap the request handler so an HTTPS arrival gets HSTS on whatever response it produces. */
@@ -860,6 +919,22 @@ export function isHeldCancel(pathname: string, method: string): boolean {
 }
 
 /** Answer `res`, and when it landed, tell `engine` an input was written (§ isPaneInput). */
+/**
+ * The local door's rule for keys (ADR 0181, decision 3): keys from a door caller to a pane that shows a
+ * dialog must name the dialog's prompt (`expected_prompt`), else `409 door.keys_unbound`, because a program's
+ * unbound "1, Enter" on a permission menu is the accident the binding stops. Null for every request that did
+ * not come through the door: the phone's path does not change. A durable agent's ask is answered by id
+ * (`/answer`), and its pane refuses raw keys anyway (ADR 0101).
+ */
+export async function doorKeysUnbound(req: Request, engine: Pick<StateEngine, "current">, paneId: string): Promise<Response | null> {
+  if (doorCallerOf(req) === null) return null;
+  const fields = asJsonRecord(await req.clone().json().catch((): JsonValue => null)) ?? {};
+  // An empty or whitespace binding is no binding on the door (doorBindingNamed).
+  if (doorBindingNamed(fields.expected_prompt)) return null;
+  const view = engine.current().agents.find((p) => p.paneId === paneId);
+  return view !== undefined && isQuestionPane(view) ? doorRefusal("door.keys_unbound") : null;
+}
+
 export function afterPaneInput(engine: Pick<StateEngine, "noteInput">, res: Response): Response {
   if (res.ok) engine.noteInput();
   return res;
@@ -1302,6 +1377,11 @@ export type TelemetryDeps = Pick<Telemetry, "view" | "choose" | "trouble">;
 
 export function startServer(opts: {
   cfg: Config;
+  /**
+   * The local door (ADR 0181): the instance's name for the door's health read, and where the bridge hands
+   * the door its handler once the routes exist. Absent: no door is wired (a test's server, `COLLIE_DOOR=off`).
+   */
+  door?: { readonly instance: string | null; ready(handler: DoorHandler): void };
   registry: SessionRegistry;
   push: Push;
   snooze: Snooze;
@@ -1456,6 +1536,27 @@ export function startServer(opts: {
    */
   localCredential?: LocalCredential;
   /**
+   * The named client tokens (M109 spec 01, bridge/client-tokens.ts): `<stateDir>/client-tokens.json`,
+   * re-read per request. Absent (every test that does not name it): a `ct_` bearer is refused as an
+   * unknown token, and nothing else changes.
+   */
+  clients?: ClientTokenStore;
+  /** A program's message and its mailbox (M109 spec 04, bridge/walky/client-send.ts). Absent: both routes answer 503. */
+  clientSend?: ClientSend;
+  /** A program's ask on the person's phone (M109 spec 04, build 2, bridge/hill/client-ask.ts). Absent: its routes answer 503. */
+  clientAsks?: ClientAsks;
+  /**
+   * The event bus's two reads, for `GET /api/events` (M109 spec 02, bridge/api/http-events.ts). Absent (every
+   * test that does not name it): the route answers 503 `events unavailable`, and nothing else changes.
+   */
+  events?: Pick<EventBus, "since" | "waitFor">;
+  /**
+   * The operation table's world (bridge/api/world.ts), for the MCP endpoint's tools (M109 spec 03): the same
+   * object the trick socket's table reads. Absent (every test that does not name it): `POST /api/mcp` answers
+   * 503 `mcp unavailable` after the gates, and nothing else changes.
+   */
+  apiWorld?: ApiWorld;
+  /**
    * Speech-to-text, asked for per request rather than resolved once.
    *
    * A FUNCTION, not a provider, because the settings behind it are re-read behind an mtime check
@@ -1478,12 +1579,6 @@ export function startServer(opts: {
   mathPack?: MathPackStore;
   /** The community theme registry (M59 spec 06). Tests pass one over an injected fetch. */
   themeRegistry?: ThemeRegistryStore;
-  /**
-   * Whether the host's `codex` is installed and signed in, for Settings' Host speech provider card
-   * (ADR 0097). Absent means this function builds the real one (`codex login status`, cached); a test
-   * passes a fake so no `codex` runs.
-   */
-  sttCodex?: CodexDetector;
   /**
    * The journal registry, built once by the caller. Absent means this function builds its own, which
    * is what every test does; `bridge/index.ts` passes one so the cache tracker and the history route
@@ -1715,14 +1810,70 @@ export function startServer(opts: {
    * the address that listener binds, passed in so the gate knows whether this host's own interface
    * addresses count at all ({@link browserPairingGate}).
    */
+  // The bad-bearer brake (M109 spec 01): ten unknown bearers a minute from one source, then 429. The
+  // pairing limiter's form and its source key; a bearer that resolves is never counted and always passes.
+  const bearerLimiter = createPairLimiter();
+  const clients = opts.clients;
+  // `GET /api/events` runs the operation table's own `events` row (M109 spec 02): the same code the plugin
+  // socket's `events` runs, over this bus. The open waits of each token are counted here, four at most.
+  const eventsRow = opts.events === undefined ? undefined : buildTable({ version: () => opts.version, bus: opts.events }).get("events");
+  const eventWaits = new HttpWaitLedger();
+  // The MCP endpoint's tools (M109 spec 03) see the bridge through the operation table's world, the Chat
+  // route's window and the events row above, with the same ledger, so a `wait_for` is one of the token's four.
+  const apiWorld = opts.apiWorld;
+  const mcpWorld =
+    apiWorld === undefined
+      ? undefined
+      : (client: ClientPrincipal, stillValid: () => boolean): McpWorld => ({
+          world: apiWorld,
+          // The two send tools (M109 spec 04) for a token at level `send` only, bound to that token: its id and
+          // stored name, never an argument. The owner's client writes as the person, so it gets none.
+          client: mcpClientDoor(client, opts.clientSend, () => eventWaits.claim(`token:${client.id}`), opts.clientAsks),
+          // The three control tools (M109 spec 05) for a token at level `control` only, bound to that token likewise.
+          control: mcpControlDoor(client, clientControl),
+          chat: (muxSession, paneId, last) => mcpChat(muxSession, paneId, last),
+          wait: async (after, wait, signal): Promise<WaitPage> => {
+            if (eventsRow === undefined) return { ok: false, status: 503, text: "events unavailable" };
+            const query = new URLSearchParams();
+            if (after !== undefined) query.set("after", after);
+            query.set("wait", String(wait));
+            const answer = await answerEvents(eventsRow, eventWaits, { url: new URL(`http://collie/api/events?${query.toString()}`), signal, key: `token:${client.id}`, stillValid });
+            if (answer.status !== 200) return { ok: false, status: answer.status, text: answer.text };
+            const events = Array.isArray(answer.body.events)
+              ? answer.body.events.flatMap((event) => {
+                  const one = asJsonObject(event);
+                  return one === undefined ? [] : [one];
+                })
+              : [];
+            return { ok: true, events, next: asJsonString(answer.body.next) ?? after ?? "" };
+          },
+        });
   const pairingGate: PairingGate | undefined =
     pairing === undefined
       ? undefined
-      : browserPairingGate(pairing, localCredential, (req) => server.requestIP(req)?.address, cfg.host);
+      : {
+          ...browserPairingGate(pairing, localCredential, (req) => server.requestIP(req)?.address, cfg.host),
+          // No store: `client` answers every client token as unknown, the closed reading.
+          client: (token: string): ClientVerdict => (clients === undefined ? { kind: "unknown" } : clients.resolve(token)),
+          clientUsed: (id: string) => clients?.noteUsed(id),
+          badBearer: (req: Request, token: string) => {
+            const peer = server.requestIP(req)?.address;
+            const source = pairSourceKey(peer, isLoopbackPeer(peer), req.headers.get("x-forwarded-for"));
+            const limited = bearerLimiter.hit(source);
+            if (limited.allowed) return null;
+            if (limited.first) {
+              const id = clientIdOf(token);
+              audit.record({ action: "bearer.limited", detail: id === null ? { source } : { source, client: id } });
+            }
+            return badBearerLimited(limited.retryAfterMs);
+          },
+        };
   const folders = opts.folders;
   const worktreeReceipts = opts.worktreeReceipts ?? memoryWorktreeReceipts();
   const worktreeBases = opts.worktreeBases ?? memoryWorktreeBases();
   const launchReceipts = opts.launchReceipts ?? memoryLaunchReceipts();
+  // The receipts of the owner's client's starts, closes, stops, keys and raw replies (spec 04a), in memory.
+  const ownerWrites = new OwnerWrites();
   const starterReceipts = opts.starterReceipts ?? memoryStarterReceipts();
   const answerReceipts = opts.answerReceipts ?? memoryAnswerReceipts();
   const controlReceipts = opts.controlReceipts ?? memoryControlReceipts();
@@ -1762,13 +1913,12 @@ export function startServer(opts: {
     url: registryUrlFromEnv(process.env[THEME_REGISTRY_URL_ENV], (line) => console.warn(line)),
   });
   // The host's speech provider (ADR 0097): the same `stt.json` and model store, the gate's provider for
-  // what the microphone gets, one Codex sign-in check shared by every device, one switch at a time.
+  // what the microphone gets, one switch at a time.
   const sttHostDeps: SttHostRouteDeps = {
     stateDir: cfg.stateDir,
     env: process.env,
     stt,
     store: whistleDeps.store,
-    codex: opts.sttCodex ?? createHostCodexDetector(cfg.stateDir, process.env),
     gate: { busy: false },
   };
   /** Who the requester is, across both device gates — see {@link requestDevice}. */
@@ -1904,6 +2054,60 @@ export function startServer(opts: {
   // a folder. Read per launch, and only a folder that is there on disk is used; else home, as before.
   const sessionFolders = createSessionFolders(cfg.spacesFile ?? null);
   const sessionFolderOf = (name: string) => resolveSessionFolder(sessionFolders, name, diskFolderFs);
+  // A control token's start and stop (M109 spec 05, build 1, experimental): bridge/client-control.ts, on this
+  // machine's primary session. The start meets `launch()` with a body built from checked values only, the rows of
+  // launchers.toml alone, and no harness, account, sign-in, run, folder history or Sent; the stop is the close path.
+  // Absent without the token store, the operation table's world or the instance tokens: the routes answer 503.
+  const clientControl =
+    clients === undefined || apiWorld === undefined || walkyInstance === undefined
+      ? undefined
+      : new ClientControl({
+          rows: () => operatorLaunchers(),
+          launch: async (body, actor) => {
+            const rt = registry.get(undefined);
+            if (rt === undefined) return { ok: false, status: 503, code: "session.unknown", error: "this machine has no session to start in" };
+            return clientLaunch({
+              rt,
+              body,
+              actor,
+              // Only the rows marked `token = true` reach the launch, so the launch's own match holds the same line.
+              rows: async () => (await operatorLaunchers()).filter(tokenMay),
+              deps: { receipts: launchReceipts, launchWindow: opts.launchWindow, sessionFolder: await sessionFolderOf(rt.name) },
+            });
+          },
+          sessionIdOf: (muxSession, paneId) => idOf(apiWorld.machine(), paneId, walkyInstance(muxSession, paneId)),
+          sessions: {
+            machine: () => apiWorld.machine(),
+            panes: () =>
+              registry.all().flatMap((rt) => {
+                const now = rt.engine.current();
+                return [...now.agents, ...now.shellPanes].map((pane) => ({ muxSession: rt.name, paneId: pane.paneId }));
+              }),
+            instanceOf: (muxSession, paneId) => apiWorld.instanceOf(muxSession, paneId),
+          },
+          close: async (muxSession, paneId, actor) => {
+            const rt = registry.all().find((one) => one.name === muxSession);
+            if (rt === undefined) return { ok: false, error: "the session's multiplexer session is gone" };
+            const closed = await clientClose(rt, paneId, actor, audit);
+            const now = rt.engine.current();
+            opts.accounts?.keep(rt.name, [...now.agents, ...now.shellPanes].map((p) => p.paneId));
+            return closed;
+          },
+          live: (tokenId) => clients.liveById(tokenId, "control"),
+          // Each poll of that session's engine: a record goes as soon as its pane is not in the live list.
+          watch: (muxSession, seen) => {
+            registry
+              .all()
+              .find((one) => one.name === muxSession)
+              ?.engine.onUpdate((now) => seen([...now.agents, ...now.shellPanes].map((pane) => pane.paneId)));
+          },
+          audit: (entry) => {
+            const line: AuditEntry = { action: entry.action, device: entry.actor, detail: entry.detail };
+            if (entry.paneId !== undefined) line.paneId = entry.paneId;
+            if (entry.muxSession !== undefined) line.session = entry.muxSession;
+            audit.record(line);
+          },
+        });
   // ONE registry for the process, built by the caller so the cache tracker probes through the same
   // adapters (and therefore the same memoised path caches) the history route reads.
   const journals = cfg.transcript ? (opts.journals ?? buildJournalRegistry(cfg.journalRoots, cfg.modelCatalogs)) : null;
@@ -1912,6 +2116,19 @@ export function startServer(opts: {
   // the live window's numbering put back on it, so the two must share one cache or a "load older" tap
   // would re-read a 32 MB log the History view already holds.
   const live = transcripts === null ? null : new LiveWindows(transcripts);
+  // `read_session` with view chat (M109 spec 03): the Chat route's own window, masked always (a program is not
+  // the person's phone, as the operation table's `read` masks always), read with no ETag and no "seen" stamp.
+  const mcpChat = async (muxSession: string, paneId: string, last: number): Promise<ChatRead> => {
+    const rt = registry.all().find((one) => one.name === muxSession);
+    if (rt === undefined) return { ok: false, reason: "This session is gone. List the sessions again with the sessions tool." };
+    const chatUrl = new URL(`http://collie/api/pane/${encodeURIComponent(paneId)}/chat?limit=${String(last)}`);
+    const res = await paneChat({ ...cfg, redact: true }, journals, live, rt.engine, rt.herdr, paneId, chatUrl, new Request(chatUrl));
+    if (!res.ok) return { ok: false, reason: "The chat of this session could not be read now. Try again." };
+    const body = parseJsonObject(await res.text());
+    if (body === undefined || body.available !== true) return { ok: false, reason: "Collie has no chat to read for this session. Read its screen with view screen." };
+    const items: ChatLine[] = chatLinesOf(body, last);
+    return { ok: true, items };
+  };
   // The agents pill's second source: Oh My Pi's and Gentle Shell's ongoing task cards, read from the
   // live windows above. Only for a pane whose journal has no subagent files (bridge/subagents-journal.ts).
   const journalSubagents = live === null || journals === null ? null : new JournalSubagents(journals, live, () => Date.now());
@@ -2803,8 +3020,11 @@ export function startServer(opts: {
       // pane: an agent's (its string picks the profile) or a bare shell's (no profile, typed and Entered blind).
       if (action === "reply" && req.method === "POST")
         return afterPaneInput(rt.engine, await replyPane(herdr, cfg, paneId, req, audit_, device, session, { ...replySendOf(rt), readHint: paneReadHint(rt.engine, paneId) }));
-      if (action === "keys" && req.method === "POST")
+      if (action === "keys" && req.method === "POST") {
+        const unbound = await doorKeysUnbound(req, rt.engine, paneId);
+        if (unbound !== null) return unbound;
         return afterPaneInput(rt.engine, await keysPane(herdr, cfg, paneId, req, audit_, device, session, paneReadHint(rt.engine, paneId)));
+      }
       if (action === "upload" && req.method === "POST") return uploadPane(cfg, paneId, req, audit_, device, session);
       if (action === "close" && req.method === "POST") {
         const closed = await closePane(herdr, rt.engine, paneId, req, audit_, device, session);
@@ -2947,9 +3167,16 @@ export function startServer(opts: {
     sessions: () => registry.cards(),
     // M56 spec 09: the Surface reader version, on a build that computes a Surface.
     surfaceVersion: cfg.sendProtocol || cfg.surfaceShadow ? SURFACE_VERSION : undefined,
-    dispatch: async (req, url, from) => {
+    dispatch: async (req, url, from, client) => {
       const session = url.searchParams.get("session") ?? undefined;
       const device = crewDeviceOf(req);
+      // A client token's write that the lead's rights table allowed (M109 spec 04b, the client path,
+      // bridge/crew/forward.ts): the route runs on the lead's word, inside the client's context, so the audit
+      // line, the send record and the ask record name the client as the lead named it. The gate then passes at
+      // every level, whatever this member's device allowlist holds (the owner's decision of 2026-11-26). A
+      // paired phone's forward keeps this member's own device policy.
+      const byLead = client !== undefined;
+      const run = async (): Promise<Response> => {
       // The lead's forget for a device it revoked (ADR 0094). Crew-only by construction: the browser
       // path refuses this path before routing, so only an admitted lead's request reaches it. Admitted
       // as a READ: the link's two factors are the authority, and the revoked device is, by definition,
@@ -3006,9 +3233,17 @@ export function startServer(opts: {
         const answer = await handler.fromLead(segment, body, from);
         return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json; charset=utf-8" } });
       }
+      // A program's message to one of this machine's sessions, from the lead (M109 spec 04, client path version 2).
+      // Only on the client path, so only from this machine's own lead (the router refuses any other caller
+      // there), and only for a client that is no owner. The sender is built from the label the lead sent and
+      // the lead's member id, never from the body: the body gives the message id, the session, the text and
+      // the subject. The route runs inside the client's context, so the audit line names the lead and the client.
+      const fromLead = await clientMessageFromLead(req, url.pathname, from, client, opts.clientSend);
+      if (fromLead !== null) return fromLead;
       const routed = await serveSessionRoute(req, url, {
         resolve: async () => localRuntime(session, null),
         gate: (level) => {
+          if (byLead) return null;
           const verdict = crewGate(level, cfg, device);
           return verdict.ok ? null : text(verdict.reason, 403);
         },
@@ -3021,6 +3256,8 @@ export function startServer(opts: {
       // it keeps today's body in this release. Error codes are the phone's vocabulary, not the
       // crew's.
       return routed ?? jsonError({ error: "not found" }, 404, null);
+      };
+      return client === undefined ? run() : runAsClient({ ...client, namedBy: "lead" }, run);
     },
   });
   // Per-session background notifications live in each session's runtime (built by the factory in
@@ -3141,7 +3378,7 @@ export function startServer(opts: {
     // certificate never reaches `fetch` at all, so nothing below has to defend against it.
     tls: listenerTls,
 
-    fetch: withHsts(async (req: Request) => {
+    fetch: withHsts(withClientMark(pairingGate, async (req: Request) => {
       const url = new URL(req.url);
       // A mounted collie (`COLLIE_BASE_PATH`, ADR 0052) is normally reached through a proxy that
       // strips the mount before it forwards — `tailscale serve` does, `http.StripPrefix` on the
@@ -3212,12 +3449,39 @@ export function startServer(opts: {
         return json(healthBody(opts.version, crew.mode, opts.surfaceTotals?.() ?? null), req.headers.get("accept-encoding"));
       }
 
+      // ── OAuth discovery: not here (M109) ─────────────────────────────────
+      // An MCP client given no bearer probes `/.well-known/oauth-*` and parses the answer as JSON; the
+      // app's shell would answer 200 HTML there. It sits after the peer check, the Access gate and the
+      // deposed page above, and asks the Host and Origin check itself (a request that check refuses is not
+      // answered here and carries on to the routes as before). Before the front gate and the routes, any
+      // method; no route and no service-worker asset lives under that prefix.
+      if (pathname.startsWith(OAUTH_DISCOVERY_PREFIX) && checkAccess(req, cfg, "read").ok) return oauthDiscoveryNotFound();
+
       // ── DENY BY DEFAULT (ADR 0086) ───────────────────────────────────────
       // One pairing check in front of every `/api/` route but `OPEN_API_ROUTES` (`/api/health`
       // above, `POST /api/pair` below), before any route is matched, so a route that forgets its own
       // `guard` call is still gated. The routes keep their own calls for their own levels.
       const frontDenied = apiFrontGate(req, pathname, cfg, pairingGate);
       if (frontDenied) return frontDenied;
+
+      // A client token's request runs with its name in the async context, so every audit line it writes
+      // names it (bridge/client-mark.ts). Attribution only: `apiFrontGate` above admitted it.
+      // The owner's client (spec 04a) meets its write rules first: local only, the door's ids, a request id
+      // on a start, a close and a stop, and no `run` or `signIn` (bridge/owner-client.ts).
+      const client = clientOf(req, pairingGate);
+      if (client === null) return routes(req, url);
+      const run = () => routes(req, url);
+      return runAsClient(clientRecordOf(client, req), () => (client.owner === true ? ownerWrites.handle(req, url, client.id, run) : run()));
+    })),
+  });
+
+  // Every route after the front door's gates: the session parameter, the host selector, the routes,
+  // the reserved `/auth/` path, the math packs and the static PWA. Moved out of the inline `fetch`
+  // above with no change, and with its indentation kept, so the source tests that read it see the
+  // same text: the gates it ran behind (the crew surface, the peer check, the Access gate, the
+  // deposed page, the health route and `apiFrontGate`) still run first, in the `fetch`, and call this.
+  const routes = async (req: Request, url: URL) => {
+      const { pathname } = url;
 
       // Session-scoped routes accept an optional `?session=<name>`; absent → the primary session
       // (identical to pre-multi-session behaviour). The name is only ever a registry Map lookup — it
@@ -3236,6 +3500,9 @@ export function startServer(opts: {
       // mounts on — so a solo instance never applies the grammar to a URL and `?h=` stays a
       // parameter that provably does not exist there (§11).
       const host = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
+      // A program's message and ask routes read `?host=` even with no crew: a host other than this machine
+      // is then refused there (`send.no_crew`, `ask.no_host`), never silently served from this machine.
+      const clientHost = crewHandler ? host : selectHostFrom(url);
 
       /**
        * The watch identity behind `(host, session, paneId)`, or the reason there is none.
@@ -3320,6 +3587,9 @@ export function startServer(opts: {
               await crewLead!.forward(askReq, askUrl, resolved, {
                 device: whois(req).device,
                 leadRow: carried.leadRow,
+                // A client token's request (M109 spec 04b): the rights table admitted it, so a write takes the
+                // client path, with the client named as this lead names it.
+                client: clientNow(),
                 // A member's text is masked here too, by the lead's own switch, so a member one
                 // release behind cannot send a key to the phone in clear (CREW_PROTOCOL.md §9.1).
                 mask: cfg.redact ? maskForwardedAnswer : undefined,
@@ -3347,6 +3617,131 @@ export function startServer(opts: {
         }
         return localRuntime(sessionName, req.headers.get("accept-encoding"));
       };
+
+      // ── The events (M109 spec 02) ────────────────────────────────────────
+      // A thin HTTP face of the operation table's `events` row: the cursor, the shapes and the wait are the
+      // socket's own (bridge/api/http-events.ts). Level `see` for a client token; a paired device reads it
+      // through the read gate, and the local key is refused before it gets here (it is not a LOCAL_KEY_ROUTE).
+      // Events are per machine in this build: it never forwards, and `?host=` is refused.
+      if (pathname === "/api/events" && req.method === "GET") {
+        const denied = guard(req, cfg, "read", pairingGate);
+        if (denied) return denied;
+        if (eventsRow === undefined) return text("events unavailable", 503);
+        const client = clientOf(req, pairingGate);
+        const key = client !== null ? `token:${client.id}` : `device:${whois(req).device ?? "unknown"}`;
+        const answer = await answerEvents(eventsRow, eventWaits, {
+          url,
+          signal: req.signal,
+          key,
+          stillValid: () => (client === null ? true : clientOf(req, pairingGate)?.id === client.id),
+        });
+        if (answer.status === 200) return json(answer.body, req.headers.get("accept-encoding"));
+        const refusal = text(answer.text, answer.status);
+        if (answer.retryAfterSeconds !== undefined) refusal.headers.set("retry-after", String(answer.retryAfterSeconds));
+        return refusal;
+      }
+
+      // ── The MCP endpoint (M109 spec 03) ──────────────────────────────────
+      // A face of the rights table for a client token (bridge/api/mcp.ts): `apiFrontGate` admitted it at
+      // level `see` and refused a device and the local key; each tool checks the level again. Per machine.
+      if (pathname === MCP_PATH) {
+        if (req.method !== "POST") {
+          const refusal = text("method not allowed: the MCP endpoint takes POST only", 405);
+          refusal.headers.set("allow", "POST");
+          return refusal;
+        }
+        if (url.searchParams.has("host")) return text("the MCP endpoint is per machine in this build: ?host= is not supported", 400);
+        const client = clientOf(req, pairingGate);
+        if (client === null) return text("this endpoint is for client tokens", 403);
+        if (mcpWorld === undefined) return text("mcp unavailable", 503);
+        const declared = Number(req.headers.get("content-length") ?? "0");
+        if (Number.isFinite(declared) && declared > MCP_BODY_MAX) return text("request too large", 413);
+        const raw = await req.arrayBuffer();
+        if (raw.byteLength > MCP_BODY_MAX) return text("request too large", 413);
+        const record = clientRecordOf(client, req);
+        const answer = await answerMcp(
+          { headers: req.headers, body: new TextDecoder().decode(raw), signal: req.signal },
+          { level: client.level },
+          {
+            version: opts.version,
+            mcp: mcpWorld(client, () => clientOf(req, pairingGate)?.id === client.id),
+            withClaims: (claims, work) => (claims === undefined ? work() : runAsClient({ name: record.name, id: record.id, claims }, work)),
+          },
+        );
+        if (answer.body === null) return secure(new Response(null, { status: answer.status }));
+        return secure(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+      }
+
+      // ── A program's message and its mailbox (M109 spec 04) ───────────────
+      // Only a client token at level `send` (both gates read the rights table's `send` rows); a paired device,
+      // the owner's client and the local key are refused. The work is bridge/walky/client-send.ts.
+      const clientMessage = req.method === "POST" ? CLIENT_MESSAGE_ROUTE.exec(pathname) : null;
+      if (clientMessage !== null || (pathname === "/api/client/inbox" && req.method === "GET")) {
+        const denied = guard(req, cfg, clientMessage !== null ? "write" : "read", pairingGate);
+        if (denied) return denied;
+        const client = clientOf(req, pairingGate);
+        if (client === null || client.owner === true || !holds(client.level, "send")) return text("this route is for a client token at level send", 403);
+        if (opts.clientSend === undefined) return text("a program's messages are unavailable on this bridge", 503);
+        // No crew here: a host other than this machine is refused before the body is read or an id is kept.
+        if (clientMessage !== null && !crewHandler && clientHost.kind !== "local") return clientAnswerResponse(clientRefusal("send.no_crew"));
+        const answer =
+          clientMessage !== null
+            ? await clientMessageOf(req, client, clientMessage[1] ?? "", clientHost, opts.clientSend)
+            : await opts.clientSend.inbox({
+                client,
+                after: url.searchParams.get("after"),
+                wait: url.searchParams.get("wait"),
+                limit: url.searchParams.get("limit"),
+                signal: req.signal,
+                claimWait: () => eventWaits.claim(`token:${client.id}`),
+              });
+        return clientAnswerResponse(answer);
+      }
+
+      // ── A program's ask on the person's phone (M109 spec 04, build 2) ────
+      // Only a client token at level `send`, as above. It reaches no pane and types nothing; the person's answer
+      // comes back as data. No route here answers: every answer route stays a paired device's.
+      const clientAskId = CLIENT_ASK_ROUTE.exec(pathname);
+      if ((pathname === "/api/client/ask" && req.method === "POST") || (clientAskId !== null && (req.method === "GET" || req.method === "DELETE"))) {
+        const denied = guard(req, cfg, req.method === "GET" ? "read" : "write", pairingGate);
+        if (denied) return denied;
+        const client = clientOf(req, pairingGate);
+        if (client === null || client.owner === true || !holds(client.level, "send")) return text("this route is for a client token at level send", 403);
+        if (opts.clientAsks === undefined) return text("a program's asks are unavailable on this bridge", 503);
+        if (clientHost.kind !== "local") return clientAnswerResponse(askRefusal("ask.no_host"));
+        const who = { id: client.id, name: client.name };
+        if (clientAskId === null) return clientAnswerResponse(await clientAskOf(req, who, opts.clientAsks));
+        const id = clientAskId[1] ?? "";
+        if (req.method === "DELETE") return clientAnswerResponse(opts.clientAsks.withdraw({ client: who, id }));
+        return clientAnswerResponse(await opts.clientAsks.status({ client: who, id, wait: url.searchParams.get("wait"), signal: req.signal, claimWait: () => eventWaits.claim(`token:${client.id}`) }));
+      }
+
+      // ── A program's start and stop (M109 spec 05, build 1, experimental) ─
+      // Only a client token at level `control` (both gates read the rights table's `control` rows); a paired
+      // device, the owner's client and the local key are refused. This machine only: `?host=` is refused, and so
+      // is any other query. The work is bridge/client-control.ts.
+      const clientStop = req.method === "POST" ? CLIENT_STOP_ROUTE.exec(pathname) : null;
+      const clientStart = pathname === "/api/client/session" && req.method === "POST";
+      const clientRows = pathname === "/api/client/launchers" && req.method === "GET";
+      if (clientStop !== null || clientStart || clientRows) {
+        const denied = guard(req, cfg, clientRows ? "read" : "write", pairingGate);
+        if (denied) return denied;
+        const client = clientOf(req, pairingGate);
+        if (client === null || client.owner === true || !holds(client.level, "control")) return text("this route is for a client token at level control", 403);
+        if (clientControl === undefined) return text("starting and stopping a session is unavailable on this bridge", 503);
+        if (url.searchParams.has(HOST_PARAM)) return controlResponse(controlRefusal("control.no_host"));
+        if ([...url.searchParams.keys()].length > 0) return controlResponse(controlRefusal("control.bad_query"));
+        const who: ControllingClient = { id: client.id, name: client.name };
+        if (clientRows) return controlResponse(await clientControl.launchers());
+        if (clientStart) return controlResponse(await clientStartOf(req, who, clientControl));
+        let session: string;
+        try {
+          session = decodeURIComponent(clientStop?.[1] ?? "");
+        } catch {
+          return controlResponse(controlRefusal("control.not_found"));
+        }
+        return controlResponse(await clientControl.stop({ client: who, session }));
+      }
 
       // ── Live state (polled by the client) ────────────────────────────────
       if (pathname === "/api/snapshot") {
@@ -3397,7 +3792,7 @@ export function startServer(opts: {
         const merged = crewLead ? crewLead.merge(body, plan) : body;
         const out = crewLead && cfg.redact ? maskSnapshotTitles(merged) : merged;
         // The bridge's own local key gets the CLI's fields and no screen or message text (bridge/local-key.ts).
-        if (isLocalRequest(req, pairingGate)) {
+        if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
@@ -3433,7 +3828,7 @@ export function startServer(opts: {
         const forCli = isLocalRequest(req, pairingGate);
         const reply = await tricks.reply(parseSince(url.searchParams.get("since")), { bound: asksBound(url.searchParams), forCli });
         // The local key gets each trick's row and the PATH, and no part, About or rule (bridge/local-key.ts).
-        if (forCli) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
+        if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
         return json(reply, req.headers.get("accept-encoding"));
       }
       // The official list: the read is gated like the list, the add and the update like the switch,
@@ -3742,7 +4137,8 @@ export function startServer(opts: {
           arch: process.arch,
           sendHealth: opts.sendHealth,
         };
-        return reportContextRoute(rt, url.searchParams.get("pane"), url.searchParams.get("screen") === "1", machine, req.headers.get("accept-encoding"));
+        const silhouette = url.searchParams.get("shape") === "1" ? { requests: url.searchParams.getAll("request") } : undefined;
+        return reportContextRoute(rt, url.searchParams.get("pane"), url.searchParams.get("screen") === "1", machine, req.headers.get("accept-encoding"), silhouette);
       }
       // ── Walky talky (M62) ────────────────────────────────────────────────
       // A message from the phone is an operator's, under the paired device's label, and a write under
@@ -4071,7 +4467,7 @@ export function startServer(opts: {
         }
         // The bridge's own local key learns only that the session is known: the two 404s above, or this
         // empty body (bridge/local-key.ts). No row, no key, no speech or model fact.
-        if (isLocalRequest(req, pairingGate)) return json(localConfigView(), req.headers.get("accept-encoding"));
+        if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) return json(localConfigView(), req.headers.get("accept-encoding"));
         // A member that has published nothing answers with the LEAD's block, because absent means
         // "use the lead's" — which is byte for byte the reading the phone gives every pane today.
         // The lead's own entry resolves `local`, so it takes its own branch and its own adapter.
@@ -4459,7 +4855,7 @@ export function startServer(opts: {
         const checked = { ...updateStatusWithPeers(), preflight: report, crew: opts.crewLead?.updateRows() ?? [], releaseNotes };
         // The bridge's own local key gets the crew rows `collie crew update` prints, and no run record,
         // log tail or release note (bridge/local-key.ts).
-        if (isLocalRequest(req, pairingGate)) {
+        if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return json(localUpdateCheckView(parseJsonObject(JSON.stringify(checked)) ?? {}), req.headers.get("accept-encoding"));
         }
         return json(checked, req.headers.get("accept-encoding"));
@@ -5220,8 +5616,63 @@ export function startServer(opts: {
 
       // ── Static PWA (with SPA fallback) ───────────────────────────────────
       return serveStatic(pathname, req.headers.get("accept-encoding"), WEB_DIR, cfg.basePath);
-    }),
-  });
+  };
+
+  // ── The local door (ADR 0181) ────────────────────────────────────────
+  // The answer to a request the door's listener built (bridge/door/listener.ts) and marked. None of the
+  // front door's gates runs here, on purpose and by position: the crew surface (its own admission), the
+  // TCP peer check (`isLoopbackPeer` reads a null address as loopback, and a door request has no TCP peer,
+  // so it must never meet that check), the Access gate, the health route and `apiFrontGate` (the local key's
+  // list) belong to the TCP listener. The door's admission was the socket's mode, the kernel's uid and the
+  // pane guard; what it may reach is the door's allow-list, asked first here and again in `guard`. Then the
+  // deposed page, the door's own health read, the door's rules for a write, and the same routes a phone gets.
+  const doorKeys = new DoorKeyReceipts();
+  const doorFetch = async (req: Request): Promise<Response> => {
+    const caller = doorCallerOf(req);
+    if (caller === null) return text("not found", 404);
+    const url = new URL(req.url);
+    const { pathname } = url;
+    if (!isDoorRoute(pathname, req.method)) return text("not found", 404);
+    const deposedAnswer = opts.deposed?.(req, url);
+    if (deposedAnswer) return secure(deposedAnswer);
+    if (pathname === "/api/health") {
+      // The same gate every route asks: for a marked door request on its allow-list it lets it through.
+      const denied = guard(req, cfg, "read", pairingGate);
+      if (denied) return denied;
+      const body: DoorHealthBody = {
+        ...healthBody(opts.version, crew.mode, opts.surfaceTotals?.() ?? null),
+        instance: opts.door?.instance ?? null,
+        port: cfg.port,
+        bind: cfg.host,
+        pid: process.pid,
+        caller: { label: caller.label, pid: caller.pid },
+      };
+      return json(body, req.headers.get("accept-encoding"));
+    }
+    // Writes through the door reach this instance's own panes only, in this build (round 2 of the review,
+    // item 12): a member sees only the lead's crew call, so its audit cannot name the door caller, and an
+    // agent in a member's pane on this machine would pass this instance's pane guard. Reads may forward.
+    if (doorRouteOf(pathname, req.method)?.write === true && (url.searchParams.get(HOST_PARAM) ?? "") !== "") return doorRefusal("door.local_only");
+    const pane = pathname.match(PANE_ROUTE);
+    const action = pane?.[2];
+    if (pane && req.method === "POST" && (action === "reply" || action === "keys")) {
+      const raw = await req.clone().text();
+      const fields = asJsonRecord(parseJson(raw)) ?? {};
+      const id = fields.id;
+      if (typeof id !== "string" || !REQUEST_ID.test(id)) return doorRefusal("door.request_id_required");
+      // A reply that submits text, or names a protocol mode, is one Send Protocol request, idempotent by its
+      // id there. Raw text (`submit: false`) and a bare Enter are not: on the door they take the receipts keys
+      // take. Keys have no receipt on the phone's path either. A retry with the same uid, pane, id and body
+      // answers the first 2xx answer and presses nothing; the same id with another body is refused
+      // (key-receipts.ts, in memory for ten minutes). The dialog's binding is checked in the keys route
+      // (`doorKeysUnbound`).
+      const protocol = action === "reply" && ((fields.submit !== false && typeof fields.text === "string" && fields.text !== "") || fields.mode !== undefined);
+      if (!protocol) return doorKeys.once({ uid: caller.uid, paneId: pane[1] ?? "", id, body: raw }, () => routes(req, url));
+    }
+    return routes(req, url);
+  };
+
+  opts.door?.ready(doorFetch);
 
   console.log(`[bridge] listening on http://${cfg.host}:${cfg.port}  (poll ${cfg.pollMs}ms)`);
   if (cfg.basePath !== "/") {
@@ -8637,6 +9088,30 @@ export async function serveFolderRoute(
     if (answer === UNKNOWN_PATH) return unknownPath();
     return json(answer satisfies FolderBrowseResponse, ae);
   }
+  // The Folder field's completion while a person types (bridge/folder-browse.ts, `completeFolders`):
+  // the browser's bound, gate and `?host=` forward, so a member lists its own disk, and a member that
+  // predates the route answers its 404, which the phone takes as no list. `device-read` is the device
+  // half of the Start gate (`write`) without the `Origin` rule a GET cannot meet: a device that may not
+  // start an agent here gets the 403 and no folders. Every refusal past the gate is the EMPTY answer,
+  // never a reason, and a listing that has not answered after {@link COMPLETE_TIMEOUT_MS} is empty too.
+  if (pathname === "/api/folders/complete" && req.method === "GET") {
+    const denied = caller.gate("device-read");
+    if (denied) return denied;
+    const rt = await caller.resolve();
+    if (rt instanceof Response) return rt;
+    if (browse === undefined) return text("not found", 404);
+    const raw = new URL(req.url).searchParams.get("path") ?? "";
+    if (raw.trim() === "" || raw.length > MAX_FOLDER_CHARS) return json(NO_COMPLETION satisfies FolderCompleteResponse, ae);
+    const { folder, fragment } = splitCompleteText(raw, browse.host);
+    const asked = askedFolder(folder, browse.home);
+    if (asked === false) return json(NO_COMPLETION satisfies FolderCompleteResponse, ae);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Readonly<FolderCompleteResponse>>((resolve) => {
+      timer = setTimeout(() => resolve(NO_COMPLETION), COMPLETE_TIMEOUT_MS);
+    });
+    const answer = await Promise.race([completeFolders(browse, asked ?? browse.home, fragment), late]).finally(() => clearTimeout(timer));
+    return json(answer satisfies FolderCompleteResponse, ae);
+  }
   if (pathname === "/api/folders" && req.method === "GET") {
     const denied = caller.gate("read");
     if (denied) return denied;
@@ -9568,6 +10043,7 @@ export function checkAccess(
   req: Request,
   cfg: Config,
   level: "read" | "write" = "read",
+  opts: { readonly bearerClient?: boolean } = {},
 ): { ok: true } | { ok: false; reason: string } {
   const host = req.headers.get("host") ?? "";
 
@@ -9588,8 +10064,14 @@ export function checkAccess(
     // The collie's own origin, or one the operator listed. Nothing else, a loopback name included.
     const allowed = originHost === host || cfg.allowedOrigins.includes(origin);
     if (!allowed) return { ok: false, reason: "cross-origin rejected" };
-  } else if (level === "write" && !LOOPBACK_HOST.test(host)) {
+  } else if (level === "write" && !LOOPBACK_HOST.test(host) && opts.bearerClient !== true) {
     // A write with no Origin header from a non-loopback Host isn't a real browser request — refuse.
+    // EXCEPT a request whose bearer is a valid, live client token (M109 spec 01): `guard` sets
+    // `bearerClient` only after the client store resolved it, never on an open route (`/api/pair`
+    // calls this with no flag). Why that is not a CSRF hole: a cross-site page cannot attach an
+    // `Authorization` header without a CORS preflight, this bridge answers no CORS and sets no cookie,
+    // so the credential is never ambient. A present Origin still must match the Host (above), and the
+    // Host allowlist (DNS rebinding) ran first for every request.
     return { ok: false, reason: "origin required" };
   }
 
@@ -9649,11 +10131,26 @@ export function guard(
   level: GateLevel,
   pairing?: PairingGate,
 ): Response | null {
+  // A request the local door's listener built (ADR 0181): the socket's mode and the kernel's uid check
+  // were its admission, and it carries no Host, Origin or token to check. It still answers only on a route
+  // of the door's allow-list, here as at the door's own dispatch, so a route reached by any other way stays
+  // closed. A TCP request is never in the door's mark (bridge/door/mark.ts).
+  if (doorCallerOf(req) !== null) {
+    const { pathname } = new URL(req.url);
+    return isDoorRoute(pathname, req.method) ? null : text("not found", 404);
+  }
   // `device-read` (ADR 0083) is checked for ACCESS as a read: it changes nothing, so the `Origin`
   // rule for writes (a CSRF defence, and browsers send no `Origin` on a same-origin GET) does not
   // apply, and a cross-site page cannot read the answer anyway. Its DEVICE half is the write's.
-  const gate = checkAccess(req, cfg, level === "write" ? "write" : "read");
+  const token = pairing === undefined ? null : bearerToken(req.headers);
+  // The local key first: a read credential that may, by chance of its random text, start like a client token.
+  const local = pairing !== undefined && level === "read" && pairing.local?.(token, req) === true;
+  // A client token (M109 spec 01) is read by its own store and never by the device registry. It is read
+  // BEFORE the access check because a valid one skips the Origin rule for writes (`checkAccess`).
+  const client = !local && isClientTokenText(token) && pairing !== undefined ? clientVerdictOf(pairing, token) : null;
+  const gate = checkAccess(req, cfg, level === "write" ? "write" : "read", { bearerClient: client?.kind === "client" });
   if (!gate.ok) return text(gate.reason, 403);
+  if (client !== null && pairing !== undefined && token !== null) return clientGuard(req, client, { level, pathname: routedPathOf(req, cfg) }, pairing, token);
   if (level !== "read" && !deviceAuth(req, cfg).authorized) return text("device not authorised", 403);
   // The pairing credential, on every level: a read needs the token as much as a write does, and an
   // empty registry is not a pass (ADR 0086). Distinct refusal text on purpose: "not authorised" is
@@ -9662,16 +10159,21 @@ export function guard(
   // real and was the operator's own, but its lifetime ran out — the phone says "pair again", not
   // "pair", and the operator knows no-one guessed at a token.
   if (pairing !== undefined) {
-    const token = bearerToken(req.headers);
     // The host's own CLI (`<stateDir>/local-secret`, bridge/local-secret.ts): a READ credential and
     // nothing else, from this host through no proxy only (`browserPairingGate`) — `local` answers
     // false otherwise. Asked first, so a
     // `collie doctor` still reads while the registry is the thing that is broken. Which reads it
     // reaches is `apiFrontGate`'s question: only the routes in LOCAL_KEY_ROUTES (bridge/local-key.ts).
-    if (level === "read" && pairing.local?.(token, req) === true) return null;
+    if (local) return null;
     try {
       if (pairing.resolve(token) === null) {
-        return pairingRefusal(pairing.expired?.(token) === true ? "device expired" : "device not paired");
+        const expired = pairing.expired?.(token) === true;
+        // An unknown bearer counts toward the brake (M109 spec 01); an expired device keeps its own answer.
+        if (!expired && token !== null) {
+          const limited = pairing.badBearer?.(req, token) ?? null;
+          if (limited !== null) return limited;
+        }
+        return pairingRefusal(expired ? "device expired" : "device not paired");
       }
     } catch {
       // The registry could not be read (RegistryUnreadableError, bridge/pairing.ts). Whether this
@@ -9681,6 +10183,276 @@ export function guard(
     }
   }
   return null;
+}
+
+/** The route of a program's message (M109 spec 04): the session id is the one path part. */
+const CLIENT_MESSAGE_ROUTE = /^\/api\/pane\/([^/]+)\/message$/u;
+/** `GET` and `DELETE /api/client/ask/<ask id>` (M109 spec 04, build 2). */
+const CLIENT_ASK_ROUTE = /^\/api\/client\/ask\/([^/]+)$/u;
+/** The largest body of a program's message: 4,000 characters of text and a subject, as JSON. */
+const CLIENT_MESSAGE_BODY_MAX = 64 * 1024;
+
+/** One `POST /api/pane/<session id>/message`: the body read, the host named, the send run. */
+async function clientMessageOf(req: Request, client: ClientPrincipal, rawSession: string, host: HostSelector, send: ClientSend): Promise<ClientAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return clientRefusal("send.bad_body");
+  let session: string;
+  try {
+    session = decodeURIComponent(rawSession);
+  } catch {
+    return clientRefusal("api.session_unknown");
+  }
+  if (host.kind !== "local" && host.kind !== "member") return clientRefusal("send.no_crew");
+  return send.send({ client: { id: client.id, name: client.name }, session, host: host.kind === "member" ? host.id : null, text: fields.text, subject: fields.subject, requestId: fields.requestId });
+}
+
+/**
+ * On a member, the crew dispatch's route for a program's message from the lead (M109 spec 04, client path version
+ * 2), or null for any other request. `client` is the label the router read on the client path, absent on the plain
+ * path: a program's message comes only with one, for a client that is no owner. The dispatch runs it inside the
+ * client's context, so the audit line names the lead and the client.
+ */
+export async function clientMessageFromLead(req: Request, pathname: string, from: string, client: ClientRecord | undefined, send: ClientSend | undefined): Promise<Response | null> {
+  const route = req.method === "POST" ? CLIENT_MESSAGE_ROUTE.exec(pathname) : null;
+  if (route === null) return null;
+  if (send === undefined) return jsonError({ error: "not found" }, 404, null);
+  if (client === undefined || client.kind === "owner") return text("a program's message comes only on the client path, from a client that is no owner", 403);
+  return clientAnswerResponse(await clientFromLeadOf(req, from, client, route[1]!, send));
+}
+
+/** A program's message the lead sent this member on the client path (M109 spec 04): its body read, capped and handed on. */
+async function clientFromLeadOf(req: Request, lead: string, client: ClientRecord, rawPane: string, send: ClientSend): Promise<ClientAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return clientRefusal("send.bad_body");
+  let paneId: string;
+  try {
+    paneId = decodeURIComponent(rawPane);
+  } catch {
+    return clientRefusal("api.session_unknown");
+  }
+  return send.fromLead({ lead, client: { id: client.id, name: client.name }, paneId, fields });
+}
+
+/**
+ * The MCP door of a program's message, mailbox and asks (M109 spec 04): a `send` token's, bound to it; none for
+ * any other. A message names its session by the id alone, and the bridge finds the machine (build 2).
+ */
+export function mcpClientDoor(client: ClientPrincipal, send: ClientSend | undefined, claimWait: () => (() => void) | null, asks?: ClientAsks): McpClientDoor | undefined {
+  if (send === undefined || client.owner === true || !holds(client.level, "send")) return undefined;
+  const who = { id: client.id, name: client.name };
+  const door: McpClientDoor = {
+    send: (input) => send.sendBySession({ client: who, session: input.session, text: input.text, subject: input.subject, requestId: input.requestId }),
+    inbox: (input) => send.inbox({ client: who, after: input.after, wait: String(input.wait), limit: String(input.limit), signal: input.signal, claimWait }),
+  };
+  if (asks === undefined) return door;
+  return {
+    ...door,
+    askPost: (fields) => Promise.resolve(asks.post({ client: who, fields })),
+    askStatus: (input) => asks.status({ client: who, id: input.id, wait: String(input.wait), signal: input.signal, claimWait }),
+    askWithdraw: (input) => Promise.resolve(asks.withdraw({ client: who, id: input.id })),
+  };
+}
+
+/** A program's ask from its body (M109 spec 04, build 2): read, capped and handed on. */
+async function clientAskOf(req: Request, client: { readonly id: string; readonly name: string }, asks: ClientAsks): Promise<AskAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_ASK_BODY_MAX) return askRefusal("ask.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_ASK_BODY_MAX) return askRefusal("ask.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return askRefusal("ask.bad_body");
+  return asks.post({ client, fields });
+}
+
+/** The HTTP answer of a program's message, mailbox read or ask. */
+function clientAnswerResponse(answer: ClientAnswer | AskAnswer): Response {
+  if (answer.ok) return secure(new Response(JSON.stringify(answer.body), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
+  const body: JsonObject = { ok: false, error: answer.error, code: answer.code };
+  if (answer.reason !== undefined) body.reason = answer.reason;
+  const res = new Response(JSON.stringify(body), { status: answer.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  if (answer.retryAfterSeconds !== undefined) res.headers.set("retry-after", String(answer.retryAfterSeconds));
+  return secure(res);
+}
+
+/** `POST /api/client/session/<session id>/stop` (M109 spec 05). */
+const CLIENT_STOP_ROUTE = /^\/api\/client\/session\/([^/]+)\/stop$/u;
+/** The largest body of a control token's start: a command and a folder, as JSON. */
+const CLIENT_START_BODY_MAX = 16 * 1024;
+/** The audit of the launch a control token's start runs: none; the start writes its own line, with no body text. */
+const SILENT_AUDIT = new AuditLog(() => undefined);
+
+/** One `POST /api/client/session`: the body read and capped, then handed on unchecked. */
+async function clientStartOf(req: Request, client: ControllingClient, control: ClientControl): Promise<ControlAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_START_BODY_MAX) return controlRefusal("control.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_START_BODY_MAX) return controlRefusal("control.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return controlRefusal("control.bad_body");
+  return control.start({ client, fields });
+}
+
+/** The HTTP answer of a control token's list, start or stop. */
+function controlResponse(answer: ControlAnswer): Response {
+  const body = answer.ok ? answer.body : controlRefusalBody(answer);
+  const res = new Response(JSON.stringify(body), { status: answer.ok ? 200 : answer.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  if (!answer.ok && answer.retryAfterSeconds !== undefined) res.headers.set("retry-after", String(answer.retryAfterSeconds));
+  return secure(res);
+}
+
+/**
+ * A control token's start (M109 spec 05): `body`, which holds a command, a folder and a request id and nothing
+ * else, is the whole launch request; `launch()` checks the command against `rows` and the folder by the phone's
+ * rule. No harness list, account, switch, state folder, folder history, run history or Sent is handed in, so no
+ * other kind of start can run, and nothing of the start lands in the person's lists. Exported for a test.
+ */
+export async function clientLaunch(input: {
+  readonly rt: Pick<SessionRuntime, "herdr" | "engine" | "name">;
+  readonly body: ControlLaunchBody;
+  readonly actor: string;
+  readonly rows: () => Promise<Launcher[]>;
+  readonly deps: Pick<LaunchDeps, "receipts" | "launchWindow" | "sessionFolder" | "home" | "fs" | "deadline">;
+  readonly wait?: PaneReadyOptions;
+}): Promise<LaunchOutcome> {
+  const req = new Request("http://collie/api/launch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input.body) });
+  const res = await launch(input.rt.herdr, input.rt.engine, req, SILENT_AUDIT, input.actor, input.rt.name, input.rows, input.wait ?? {}, { ...input.deps, viaCrew: false });
+  const raw = await res.text();
+  const body = asJsonObject(parseJson(raw));
+  if (res.status === 200 && body?.ok === true) {
+    const paneId = asJsonString(asJsonObject(body.pane)?.paneId);
+    if (paneId === undefined) return { ok: false, status: 502, code: "control.start_failed", error: CONTROL_REFUSALS["control.start_failed"].error };
+    return { ok: true, muxSession: input.rt.name, paneId, replayed: body.replayed === true };
+  }
+  const detail = asJsonObject(body?.detail);
+  const failed: LaunchOutcome = {
+    ok: false,
+    status: res.status === 200 ? 502 : res.status,
+    code: asJsonString(body?.code) ?? "control.start_failed",
+    error: asJsonString(body?.error) ?? (body === undefined && raw !== "" ? raw : CONTROL_REFUSALS["control.start_failed"].error),
+  };
+  return detail === undefined ? failed : { ...failed, detail };
+}
+
+/** A control token's stop (M109 spec 05): the close path every close takes, as the token. Exported for a test. */
+export async function clientClose(rt: Pick<SessionRuntime, "herdr" | "engine" | "name">, paneId: string, actor: string, audit: AuditLog): Promise<CloseOutcome> {
+  const res = await closePane(rt.herdr, rt.engine, paneId, new Request("http://collie/"), audit, actor, rt.name);
+  const body = asJsonObject(parseJson(await res.text()));
+  return body?.ok === true ? { ok: true } : { ok: false, error: asJsonString(body?.error) ?? "the pane could not be closed" };
+}
+
+/** A control operation's answer as the MCP door gives it: the body, or the code and sentence, with the wait of a cap. */
+function controlDoorAnswer(answer: ControlAnswer): ClientDoorAnswer {
+  if (answer.ok) return answer;
+  if (answer.retryAfterSeconds === undefined) return { ok: false, code: answer.code, error: answer.error };
+  return { ok: false, code: answer.code, error: answer.error, reason: `retry after ${String(answer.retryAfterSeconds)} seconds` };
+}
+
+/** The MCP door of a control token's list, start and stop (M109 spec 05): a `control` token's, bound to it; none for any other. */
+export function mcpControlDoor(client: ClientPrincipal, control: ClientControl | undefined): McpControlDoor | undefined {
+  if (control === undefined || client.owner === true || !holds(client.level, "control")) return undefined;
+  const who: ControllingClient = { id: client.id, name: client.name };
+  const door = controlDoorAnswer;
+  return {
+    launchers: async () => door(await control.launchers()),
+    start: async (input) => door(await control.start({ client: who, fields: input.cwd === null ? { command: input.command } : { command: input.command, cwd: input.cwd } })),
+    stop: async (input) => door(await control.stop({ client: who, session: input.session })),
+  };
+}
+
+/** A client bearer as its store read it, or `unreadable` while the token file cannot be read. */
+type ClientRead = ClientVerdict | { readonly kind: "unreadable" };
+
+/** Read a `ct_` bearer through the gate's client store. No store: an unknown token. */
+function clientVerdictOf(pairing: PairingGate, token: string): ClientRead {
+  if (pairing.client === undefined) return { kind: "unknown" };
+  try {
+    return pairing.client(token);
+  } catch {
+    return { kind: "unreadable" };
+  }
+}
+
+/** The pathname the dispatcher routes `req` on: the mount stripped as the front door's `fetch` strips it. */
+function routedPathOf(req: Request, cfg: Pick<Config, "basePath">): string {
+  const { pathname } = new URL(req.url);
+  return cfg.basePath === "/" ? pathname : stripMount(pathname, cfg.basePath);
+}
+
+/**
+ * The rest of {@link guard} for a client token (M109 spec 01). An unknown, wrong or expired token is one
+ * answer, and counts toward the brake; the off switch is its own answer; an unreadable token file is 503
+ * for a client bearer and for nobody else. A client is never authorised at `write` or `device-read`,
+ * whatever the header gate says: no client row of the rights table needs more than `read`, and this is
+ * the second wall behind `apiFrontGate`'s table. TWO exceptions: the owner's client (spec 04a) passes at
+ * `write` and `device-read` on a row marked `owner` (bridge/api/http-routes.ts) and on no other row; a client
+ * at level `send` (spec 04) passes at `write` on a row whose level is `send` and on no other row, and a client at
+ * level `control` (spec 05) on a row whose level is `send` or `control` and on no other row. The table is
+ * read here too, at every level, so this wall holds without the front gate. The header-device gate
+ * (`deviceAuth`) is never asked for a client: the token is the credential.
+ */
+function clientGuard(
+  req: Request,
+  client: ClientRead,
+  at: { readonly level: GateLevel; readonly pathname: string },
+  pairing: PairingGate,
+  token: string,
+): Response | null {
+  const { level } = at;
+  switch (client.kind) {
+    case "unreadable":
+      return secure(new Response("client tokens unavailable", { status: 503, headers: { "retry-after": "5" } }));
+    case "unknown":
+      return pairing.badBearer?.(req, token) ?? text("token not valid", 403);
+    case "off":
+      return text("client tokens are off", 403);
+    case "client": {
+      const principal = client.principal;
+      const owner = principal.owner === true;
+      const may = owner ? ownerMay(at.pathname, req.method) : clientMay(at.pathname, req.method, principal.level);
+      if (!may) return text("this token's level does not reach this route", 403);
+      if (level === "read") return null;
+      if (owner) return isOwnerRow(at.pathname, req.method) ? null : text("this token's level does not reach this route", 403);
+      // A `send` row for a send token, a `control` row for a control token: `clientMay` above held the level.
+      if (level === "write" && (isSendRow(at.pathname, req.method) || isControlRow(at.pathname, req.method))) return null;
+      return text("this token's level does not reach this route", 403);
+    }
+    default: {
+      const never: never = client;
+      throw new TypeError(`guard: an unknown client verdict ${String(never)}`);
+    }
+  }
+}
+
+/** The client this request's bearer is, or null: no client token, an unknown one, the switch off, an unreadable file. */
+export function clientOf(req: Request, pairing?: PairingGate): ClientPrincipal | null {
+  if (pairing === undefined || doorCallerOf(req) !== null) return null;
+  const token = bearerToken(req.headers);
+  if (!isClientTokenText(token)) return null;
+  const verdict = clientVerdictOf(pairing, token);
+  return verdict.kind === "client" ? verdict.principal : null;
+}
+
+/** What the audit log keeps of a client: its name and id, and the program name it claims, cleaned. */
+export function clientRecordOf(client: ClientPrincipal, req: Request): ClientRecord {
+  const raw = req.headers.get(DOOR_CALLER_HEADER);
+  const claims = raw === null ? null : doorLabel(raw);
+  const who: ClientRecord = claims === null || claims === "unnamed" ? { name: client.name, id: client.id } : { name: client.name, id: client.id, claims };
+  // The owner's client (spec 04a) says so in every line and record it writes: `{kind: "owner", ...}`.
+  return client.owner === true ? { kind: "owner", ...who } : who;
+}
+
+/** The 429 of the bad-bearer brake. Not `device not paired`, so a phone never wipes what it stored on it. */
+export function badBearerLimited(retryAfterMs: number | undefined): Response {
+  const seconds = Math.max(1, Math.ceil((retryAfterMs ?? 60_000) / 1000));
+  return secure(new Response("too many bad tokens; wait and try again", { status: 429, headers: { "retry-after": String(seconds) } }));
 }
 
 /**
@@ -9891,12 +10663,57 @@ export function apiFrontGate(
   if (!pathname.startsWith("/api/")) return null;
   if (isOpenApiRoute(pathname, req.method)) return null;
   const denied = guard(req, cfg, "read", pairing);
-  if (denied) return denied;
+  if (denied) return pathname === MCP_PATH ? mcpAuthRefusal(req, cfg, denied, pairing) : denied;
+  // The MCP endpoint (M109 spec 03) is for client tokens only: a paired device and the local key are refused
+  // here, before the local key's own refusal, with the endpoint's one sentence.
+  if (pathname === MCP_PATH && clientOf(req, pairing) === null) return text("this endpoint is for client tokens", 403);
   // The bridge's own local key reaches only the routes marked in LOCAL_KEY_ROUTES (bridge/local-key.ts).
   // Here, before any route matches and before any `?host=` forward, so the lead's key never reads a
   // member's pane either, and a route added later is closed to the key until someone marks it.
   if (isLocalRequest(req, pairing) && !isLocalKeyRoute(pathname, req.method)) return localKeyRefusal();
+  // A client token reaches only what the rights table gives its level (bridge/api/http-routes.ts, M109
+  // spec 01). Here, before any route matches and before any `?host=` forward, so a member is only ever
+  // asked a declared client read. Deny by default: no row is a refusal.
+  const client = clientOf(req, pairing);
+  if (client !== null) {
+    // The owner's client (spec 04a): the client rows at `read`, and the rows marked `owner`, nothing else.
+    const may = client.owner === true ? ownerMay(pathname, req.method) : clientMay(pathname, req.method, client.level);
+    if (!may) return text("this token's level does not reach this route", 403);
+    pairing?.clientUsed?.(client.id);
+  }
   return null;
+}
+
+/**
+ * The front gate's refusal at the MCP endpoint (M109 spec 03). The gates are the same as on every route; only
+ * the status of one answer moves: an unknown or missing bearer is 401 there, the MCP specification's status for
+ * it, as a JSON-RPC error and with no `WWW-Authenticate` (Collie implements none of the specification's OAuth flow; a
+ * static bearer is its "custom authentication"); the switch being off is a 401 of its own sentence. The brake's 429,
+ * the 503 of an unreadable token file and a refused Host or Origin keep their own answers. The bad bearer was counted by `guard` already.
+ */
+function mcpAuthRefusal(req: Request, cfg: Config, denied: Response, pairing: PairingGate | undefined): Response {
+  if (denied.status !== 403 || pairing === undefined || !checkAccess(req, cfg, "read").ok) return denied;
+  const token = bearerToken(req.headers);
+  if (token === null || !isClientTokenText(token)) return mcpUnauthorized(false);
+  const verdict = clientVerdictOf(pairing, token).kind;
+  if (verdict === "unknown") return mcpUnauthorized(false);
+  return verdict === "off" ? mcpUnauthorized(true) : denied;
+}
+
+/** The 401 of the MCP endpoint: JSON-RPC, no `WWW-Authenticate` (why: {@link mcpAuthRefusalBody}). */
+function mcpUnauthorized(off: boolean): Response {
+  return secure(new Response(mcpAuthRefusalBody(off), { status: 401, headers: { "content-type": "application/json; charset=utf-8" } }));
+}
+
+/** The 404 of an OAuth discovery probe: JSON with the token hint (bridge/api/mcp.ts). */
+function oauthDiscoveryNotFound(): Response {
+  return secure(new Response(OAUTH_DISCOVERY_BODY, { status: 404, headers: { "content-type": "application/json" } }));
+}
+
+/** Whether this request is a client token's that gets the local key's view of the route's body (bridge/api/http-routes.ts). */
+export function clientLocalView(req: Request, pathname: string, pairing?: PairingGate): boolean {
+  const client = clientOf(req, pairing);
+  return client !== null && clientGetsLocalView(pathname, req.method, client.level);
 }
 
 /** The 403 the local key meets on a route it may not reach: one code, whose sentence names the way in. */
@@ -9931,6 +10748,18 @@ export interface PairingGate {
    * without it (a test's, or a bridge that could not write the file) knows no local credential.
    */
   local?(token: string | null, req: Request): boolean;
+  /**
+   * Who a `ct_` bearer is (M109 spec 01, bridge/client-tokens.ts). THROWS while the token file cannot be
+   * read. Absent: every client token is unknown.
+   */
+  client?(token: string): ClientVerdict;
+  /** Note a client token's use, throttled, into its own seen file. */
+  clientUsed?(id: string): void;
+  /**
+   * Count one bearer that resolved to nobody, and answer the brake's 429 once the source is over its
+   * limit, or null. A bearer that resolves is never counted.
+   */
+  badBearer?(req: Request, token: string): Response | null;
 }
 
 /**
@@ -9943,9 +10772,19 @@ export interface PairingGate {
  * `enforced: true`. Without one (a unit test's server) it is exactly what {@link deviceAuth} says.
  */
 export function requestDevice(req: Request, cfg: Config, pairing?: PairingGate): DeviceAuth {
+  // A program through the local door (ADR 0181): no device of a person is named, and it may write on the
+  // door's allow-list. The audit names it by `via: "door"` and its caller (bridge/audit.ts).
+  if (doorCallerOf(req) !== null) return { enforced: true, device: null, authorized: true };
+  // A client token (M109 spec 01) is named `token:<name>`, never authorised: the audit line, and the
+  // `X-Crew-Device` of a forward, name it so, and `:` is in no token name, so the value never equals a
+  // device name a member's header allowlist holds.
+  const client = clientOf(req, pairing);
+  if (client !== null) return { enforced: true, device: `token:${client.name}`, authorized: false };
   const header = deviceAuth(req, cfg);
   if (pairing === undefined) return header;
   const token = bearerToken(req.headers);
+  // An unknown client bearer is nobody, and never reaches the device registry.
+  if (isClientTokenText(token)) return { enforced: true, device: header.device, authorized: false };
   // The host's CLI reads under the synthetic label `local`, and is never authorised to write.
   if (pairing.local?.(token, req) === true) return { enforced: true, device: LOCAL_LABEL, authorized: false };
   let paired: { label: string } | null;
@@ -9970,7 +10809,7 @@ export function requestDevice(req: Request, cfg: Config, pairing?: PairingGate):
  * ({@link browserPairingGate}'s `local`). A paired phone is never this, nor a request with no token.
  */
 export function isLocalRequest(req: Request, pairing?: PairingGate): boolean {
-  if (pairing === undefined) return false;
+  if (pairing === undefined || doorCallerOf(req) !== null) return false;
   return pairing.local?.(bearerToken(req.headers), req) === true;
 }
 
@@ -9981,9 +10820,12 @@ export function isLocalRequest(req: Request, pairing?: PairingGate): boolean {
  * label the device's owner chose at pairing and never the token, an address or a header value.
  */
 export function pairedLabel(req: Request, pairing?: PairingGate): string | null {
-  if (pairing === undefined) return null;
+  // A door caller is a program, never a paired device of a person (ADR 0181).
+  if (pairing === undefined || doorCallerOf(req) !== null) return null;
   const token = bearerToken(req.headers);
   if (pairing.local?.(token, req) === true) return null;
+  // A client token is never a paired device: no push "is looking", no tricks watch, no "Last changed by".
+  if (isClientTokenText(token)) return null;
   try {
     return pairing.resolve(token)?.label ?? null;
   } catch {
@@ -9997,9 +10839,10 @@ export function pairedLabel(req: Request, pairing?: PairingGate): string | null 
  * so an answer still says which pairing gave it after a rename. Attribution, never a signature.
  */
 export function pairedDeviceId(req: Request, pairing?: PairingGate): string | null {
-  if (pairing === undefined) return null;
+  if (pairing === undefined || doorCallerOf(req) !== null) return null;
   const token = bearerToken(req.headers);
   if (pairing.local?.(token, req) === true) return null;
+  if (isClientTokenText(token)) return null;
   try {
     const tokenHash = pairing.resolve(token)?.tokenHash;
     return tokenHash === undefined ? null : hillDeviceId(tokenHash);
@@ -11214,6 +12057,8 @@ export function sendReceiptsRoute(rt: Pick<SendRouteRuntime, "send" | "driver"> 
 
 /** What `reportContextRoute` reads of a session runtime: a {@link SessionRuntime} is one. */
 export interface ReportRouteRuntime extends Pick<SendRouteRuntime, "send" | "engine"> {
+  /** The session's name, which keys the kept shapes. */
+  readonly name?: string;
   readonly herdr: Pick<MuxAdapter, "controlTurn" | "readGrid" | "mux">;
   /** The session's Surface shadow, for the pane's cached binary version. Absent with the shadow off and on a program session. */
   readonly surface?: Pick<SurfaceShadow, "cachedVersion">;
@@ -11244,6 +12089,38 @@ function reportDoctor(machine: ReportMachine, harness: string | null): readonly 
   }
 }
 
+/** What the report route takes for a shape: the request ids of the listed sends (`request=`, repeated). */
+export interface ReportSilhouetteAsk {
+  readonly requests: readonly string[];
+}
+
+/** The most request ids a shape ask may name: the sends a report lists. */
+export const REPORT_SILHOUETTE_REQUESTS_MAX = 10;
+
+/**
+ * The shape for a report (ADR 0123 amendment 2026-11-25): the one Collie kept at the refusal of a listed
+ * send, else the screen now. Built and blanked in the bridge (bridge/report-shape.ts); the answer holds the
+ * packed variants, their blanked rows and the reader's codes, never a raw row. A failure answers a fixed
+ * text and logs a fixed line: no text of the screen in either.
+ */
+async function reportSilhouetteOf(rt: ReportRouteRuntime, ask: ReportSilhouetteAsk, pane: string, harness: string): Promise<ReportSilhouette | Response> {
+  try {
+    const kept = rt.name === undefined ? null : (rt.send?.reportSilhouette(rt.name, pane, ask.requests) ?? null);
+    if (kept !== null) return kept;
+    if (rt.send !== undefined) {
+      const now = await rt.send.silhouetteNow(pane, harness);
+      return now ?? text(`${rt.herdr.mux} read failed`, 502);
+    }
+    const read = await rt.herdr.readGrid(pane, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
+    if (!read.ok) return text(`${rt.herdr.mux} read failed`, 502);
+    const rows = splitLines(parseAnsi(read.value.text));
+    return silhouetteAnswer(rows, { unstyled: read.value.unstyled === true, partial: read.value.partial === true, frame: null, cues: [], strength: "none", sign: null, profile: null }, "report");
+  } catch {
+    console.warn("[report] the shape could not be built");
+    return text("the shape could not be built", 500);
+  }
+}
+
 /**
  * `GET /api/report/context?pane=<id>[&screen=1]` once the paired-device read gate passed and the
  * session resolved (ADR 0123): the setup block of a Report a problem sheet, and with `screen=1` the
@@ -11257,6 +12134,7 @@ export async function reportContextRoute(
   wantScreen: boolean,
   machine: ReportMachine,
   acceptEncoding: string | null,
+  wantSilhouette?: ReportSilhouetteAsk,
 ): Promise<Response> {
   if (pane !== null && (pane.length === 0 || pane.length > 256)) return text("bad pane", 400);
   const harness = pane === null ? null : replySendOf(rt).harnessOf(pane);
@@ -11267,6 +12145,13 @@ export async function reportContextRoute(
   const harnessVersion = harness === null || harness === "" ? null : (pane === null ? null : (rt.surface?.cachedVersion(pane, harness) ?? null));
   const facts: ReportContext = { collie: machine.collie, line: machine.line, os: machine.os, arch: machine.arch, mux: rt.herdr.mux, harness, harnessVersion, screenable };
   const context: ReportContext = doctor === undefined ? facts : { ...facts, doctor };
+  if (wantSilhouette !== undefined) {
+    if (pane === null || !screenable || harness === null) return text("this pane has no screen to include", 400);
+    if (wantSilhouette.requests.length > REPORT_SILHOUETTE_REQUESTS_MAX || wantSilhouette.requests.some((id) => !REQUEST_ID.test(id))) return text("bad request id", 400);
+    const silhouette = await reportSilhouetteOf(rt, wantSilhouette, pane, harness);
+    if (silhouette instanceof Response) return silhouette;
+    return json({ ...context, silhouette } satisfies ReportContext, acceptEncoding);
+  }
   if (!wantScreen) return json(context, acceptEncoding);
   if (pane === null || !screenable) return text("this pane has no screen to include", 400);
   // The mirror's own read shape (`readPane`): `recent` with styling kept, which leaves the operator's
@@ -11279,7 +12164,8 @@ export async function reportContextRoute(
 /**
  * `POST /api/telemetry/trouble` once the write gate passed (M86 spec 05): one trouble signal from the
  * phone. A body that is not exactly `{ kind, harness, version, mux }` in their shapes, plus an optional
- * `screen` hash on a dialog signal and an optional `pane` (and `session`) that only say which local pane to ask whether it is linked, is a 400, plain text, because the phone never shows it. A good body is a 204 whether or not it was counted: with the
+ * `screen` and `outline` hash on a dialog signal, an optional `stage` code on a send signal (ping v4,
+ * `parseTroubleSignal`) and an optional `pane` (and `session`) that only say which local pane to ask whether it is linked, is a 400, plain text, because the phone never shows it. A good body is a 204 whether or not it was counted: with the
  * ping off for any reason, nothing is stored. Undefined telemetry answers 503, like the setting route.
  */
 export function telemetryTroubleRoute(ping: Pick<Telemetry, "trouble"> | undefined, body: JsonValue | undefined): Response {
@@ -11698,6 +12584,19 @@ export interface HealthBody {
    * Protocol off: the reader says "n/a" and never reads absence as zero.
    */
   readonly surface?: SurfaceTotals;
+}
+
+/**
+ * The local door's health read (ADR 0181): the front door's health body, and what a client needs to show
+ * what it found: the instance, the TCP port and bind, the bridge's own pid (a client that cares compares it
+ * with the unit's main pid, against a process that squats the socket), and the caller as the bridge saw it.
+ */
+export interface DoorHealthBody extends HealthBody {
+  readonly instance: string | null;
+  readonly port: number;
+  readonly bind: string;
+  readonly pid: number;
+  readonly caller: { readonly label: string; readonly pid: number };
 }
 
 export function healthBody(version: string, mode: CrewRuntime["mode"], surface: SurfaceTotals | null = null): HealthBody {

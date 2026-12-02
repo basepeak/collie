@@ -26,9 +26,10 @@
 // capability — it does not get a VT parser written for it.
 
 import type { AgentSessionRef, ForegroundProcess } from "../journal/types.ts";
-import type { AgentStatus, AnswerRequest, BlockedBy, Ask, AskDecided, ControlRequest, PaneAction } from "../types.ts";
+import type { AgentStatus, AnswerRequest, BlockedBy, Ask, AskDecided, ControlRequest, PaneAction, PaneTree } from "../types.ts";
 import type { MuxCapability, MuxCapabilityDeclaration } from "./capabilities.ts";
 import type { MuxIdentity } from "./identity.ts";
+import type { ProgramStatus } from "./program-status.ts";
 
 export type {
   MuxCapability,
@@ -238,10 +239,22 @@ export interface MuxPane extends MuxIdentity {
    * that its turn stopped on a failure (herdr-core's OSC 7501 `state=error`: an API 5xx, an overload, a
    * stream that broke off). Such a pane asks for a look and waits on nothing: no dialog is open, Load
    * older reads, and a send goes as on an idle pane. Absent on every other pane, so a plain `blocked`
-   * stays a question. Only the herdr-core adapter sets it; a screen-detected dialog takes it away
-   * (bridge/state-engine.ts).
+   * stays a question. The herdr-core and rex adapters set it, from the program's own report; a
+   * screen-detected dialog takes it away (bridge/state-engine.ts).
    */
   readonly blockedBy?: BlockedBy;
+  /**
+   * **What the program said about itself**, its own OSC 7501 root record, cleaned (program-status.ts):
+   * `state`, and `kind`, `msg`, `progress`, `app`, `title` when it sent them. The program's words, beside
+   * Collie's verdict (`status`, `blockedBy`), never instead of it: nothing in the bridge decides a status,
+   * an ask or a push from it.
+   *
+   * Only an adapter that reads the protocol fills it (herdr-core, rex), and only on a pane whose agent the
+   * report named. Every other adapter leaves it absent; none reads a screen to make one. It lasts as long
+   * as the multiplexer keeps the report: both of those drop it when the program exits, though the protocol
+   * says `done` and `error` stay, and the adapter passes that on as it is (MUX_CONTRACT.md).
+   */
+  readonly programStatus?: ProgramStatus;
   /**
    * The operator's own label for this pane — ONLY a name given through Collie's {@link
    * MuxAdapter.renamePane}, and never a title the pane's program printed.
@@ -277,6 +290,12 @@ export interface MuxPane extends MuxIdentity {
   readonly progress?:
     | { readonly kind: "steps"; readonly steps: readonly { readonly label: string; readonly state: "done" | "running" | "todo" }[] }
     | { readonly kind: "percent"; readonly value: number; readonly label?: string };
+  /**
+   * Where this pane sits in a tree of agents that start agents, when whoever started it said so. Only
+   * an adapter whose multiplexer keeps per-pane metadata fills it (Herdr's pane tokens). Validated by
+   * the adapter that read it: opaque ids, a short role word.
+   */
+  readonly tree?: PaneTree;
   /**
    * The session the agent in this pane named, when it named one — the journal's key, and the reason
    * `agentSessionRef` is a capability rather than an assumption (bridge/journal/registry.ts).
@@ -474,6 +493,13 @@ export interface MuxGrid {
    * as no read and waits for a whole one. Absent on a whole read, and on every adapter that cannot tell.
    */
   readonly partial?: true;
+  /**
+   * The multiplexer hands out plain text with no ANSI colour escapes even when `styling: "preserve"`
+   * is requested. Consumers that rely on colour to distinguish two renderings (such as a Claude
+   * `/rename` title vs a coloured mode badge in the input rule) must not guess from this grid.
+   * Absent on adapters that preserve styling.
+   */
+  readonly unstyled?: true;
   /**
    * A sentence for the person, set only on an `older` read ({@link MuxGridRequest.purpose}) that
    * answered without the rows above the screen, and saying why: on herdr-core, the agent waits on a

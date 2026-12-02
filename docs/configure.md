@@ -32,9 +32,9 @@ the machine's file for this one instance.
 
 The instance file wins key by key, never file by file: a key absent from it keeps the machine file's
 value. There is no `config.<instance>.toml`, because on a Herdr-managed install the config dir is
-already per instance, and on a binary install it is `~/.config/collie`. A second Collie on one host
+already per instance, and on a binary install it is `~/.config/collie`. A second instance on one host
 therefore puts its own settings in its own config dir, see
-[docs/deployment.md → Several Collies on one host](deployment.md#several-collies-on-one-host). A
+[docs/deployment.md → One instance per user on one host](deployment.md#one-instance-per-user-on-one-host). A
 `.collie/` inside a project directory is not read at all.
 
 Three verbs drive the file:
@@ -81,7 +81,7 @@ The [`.env.example`](../.env.example) file lists all options, and so does
 
 It includes `COLLIE_PORT`, `COLLIE_SERVE_MODE=http` (for Headscale or `.internal` domains), and
 `COLLIE_SERVE_PORT` (to expose HTTPS on a port other than `:443`; see
-[docs/deployment.md → Several Collies on one host](deployment.md#several-collies-on-one-host)). The
+[docs/deployment.md → One instance per user on one host](deployment.md#one-instance-per-user-on-one-host)). The
 CLI reads the serve parameters to configure `tailscale serve`, rather than passing them to the
 bridge.
 
@@ -94,7 +94,7 @@ The config file groups every setting under a `[section]`. The environment name o
 | --- | --- |
 | `bridge` | poll cadence, how many lines are read, where state lives, telemetry |
 | `network` | the port, the bind address, allowed hosts and origins |
-| `mux` | which multiplexer this collie mirrors, and where it lives |
+| `mux` | which multiplexer this instance mirrors, and where it lives |
 | `access` | the Tailscale identity gate, the device header, the audit trail, the secret mask |
 | `push` | the three Web Push (VAPID) values |
 | `uploads` | the attachment size cap and the extra text types accepted |
@@ -104,7 +104,7 @@ The config file groups every setting under a `[section]`. The environment name o
 | `update` | where releases come from, how many versions stay, a GitHub token for the release check |
 | `serve` | whether Collie publishes the front door, on what, and under which path (`base_path`) |
 
-The durable agents one Collie runs beside its multiplexer are not in `config.toml`. Each is one entry in
+The durable agents one instance runs beside its multiplexer are not in `config.toml`. Each is one entry in
 `sources.json`, in the same folder as `.env` ([Durable agents](durable-agents.md#attach-a-durable-agent)).
 | `stt` | speech-to-text, absent until `collie stt setup` runs |
 
@@ -582,6 +582,10 @@ harness = "claude"
 no_prompts = true
 ```
 
+One more optional key, `token = true`, lets a program with a `control` token start the row
+([Start and stop a session](tokens.md#start-and-stop-a-session)). It is false when left out, and the
+phone's own launches ignore it. A marked row with a fixed `cwd` starts only there.
+
 Your rows appear in four places:
 
 - **On the New page** (tap **+ New** on the dashboard). The switch at the top reads **Agent** | **Shell**.
@@ -857,13 +861,13 @@ Three more things need to know the folder, because the bridge reads its own envi
   default folder too.
 - **Claude Code hooks.** Run `CLAUDE_CONFIG_DIR=/home/you/.claude-work collie hooks install claude`
   once per folder ([Terminals](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)).
-- **The 5-hour and 7-day windows** of a Claude Code pane read that pane's own login, once the hooks
-  in its folder report the folder. Collie only reads the file, and it sends the login nowhere but
-  Anthropic ([Usage windows](#usage-windows)).
+- **The 5-hour and 7-day windows** of a Claude Code pane are the ones its wrapped statusLine reports,
+  kept apart per folder once the hooks in that folder report it. Collie reads no login
+  ([Usage windows](#usage-windows)).
 
 ### Reaching a durable agent (experimental)
 
-Each durable agent a Collie runs beside its terminal is one entry in `sources.json`, written by
+Each durable agent an instance runs beside its terminal is one entry in `sources.json`, written by
 `collie durable attach` ([Durable agents](durable-agents.md#attach-a-durable-agent)). The first three
 variables below are the older form, for a durable-only instance (`COLLIE_MUX=durable`) that drives
 one durable agent, named `default`. Set the socket, or the URL with its token, never both.
@@ -1198,8 +1202,13 @@ You may also type a path. `~/projects` and `/srv/www` mean what they say. A name
 line above Start shows the full path (`~/projects`) before you tap. A path with `..` in it is refused.
 The folder must already exist on the machine that runs the start, and it must be a directory. If it is
 not there, nothing starts and a notice above Start says "There is no folder … on this machine." Collie
-checks only when you tap Start, never while you type. On a crew, the machine you picked checks its own
-disk.
+checks the folder only when you tap Start. On a crew, the machine you picked checks its own disk.
+
+While you type, the folders on the chosen machine that match the text after the last `/` show under the
+field, the names that start with it first, and a tap puts one in the field with a `/` at the end, so the
+list then shows the folders inside it (Tab takes the first row on a desktop keyboard). Only folders under
+your home are listed, never Collie's own state and config folders, so a path outside home lists nothing,
+`/tmp` too, which for a bridge that runs as a systemd service is its own private `/tmp`, not the host's.
 
 A tap on a row fills the Folder field and starts nothing, so you can still change the choice above. The star
 beside a row moves it to **Favourites**, up to 12, in the order you starred them. A second tap on the
@@ -1258,32 +1267,35 @@ card off for that device (stored in the browser, on by default). The pane menu's
 and the **Report a problem** button on the same card in Settings still open the sheet.
 
 Nothing leaves the phone until you tap **Open on GitHub** or **Copy report**, and Collie holds no
-GitHub token. What the report holds, and how to read it before you send it, is in
+GitHub token. From a pane, the report holds the screen's shape by default, with every letter and long
+number blanked; turn off **The screen's shape** in the sheet to leave it out. What the report holds, and how to read it before you send it, is in
 [Troubleshooting](troubleshooting.md).
 
 ## Multi-session
 
-By default, one Collie instance serves every Herdr session it finds. The phone calls each one a space.
+By default, one Collie instance serves every Herdr session it finds. The phone calls each one a
+**group**, and the switcher in the header lists them as **Groups**. A group holds spaces.
 
 `COLLIE_MULTI_SESSION=on` (the default) discovers and serves every named Herdr session under your
 config root, switchable from the header. Setting `COLLIE_MULTI_SESSION=off` serves only the primary
 Herdr session. Every discovered Herdr session is accessible through the same URL, including private or sandbox
 sessions. [Security](security.md) lists this behavior as a sharp edge.
 
-### Your own space labels
+### Your own group labels
 
-Give a space a label of your own in `spaces.toml`, next to `keys.toml`:
+Give a group a label of your own in `spaces.toml`, next to `keys.toml`. The file name is older than
+the word: the phone called a group a space when the file first shipped. The file keeps its name, so
+no label is lost.
 
 ```bash
 cp spaces.toml.example ~/.config/collie/spaces.toml
 ```
 
-The phone calls a terminal grouping a space. Herdr calls the same thing a session, and its registry
-names one by the folder its socket lives in, so `<config root>/sessions/project-yt/` shows as
-`project-yt`. In Collie's own words a session is one agent conversation, which is why the file is
-called `spaces.toml`. A label replaces the registry name in the space
-switcher, on its trigger, on the space tag of a row in **All spaces**, and on a durable agent's
-row. The switcher keeps the registry name under the label.
+The phone calls a Herdr session a group. Herdr's registry names one by the folder its socket lives
+in, so `<config root>/sessions/project-yt/` shows as `project-yt`. In Collie's own words a session is
+one agent conversation, so the phone says "group" and not "session". A label replaces the registry name
+in the group switcher, on its trigger, on the group tag of a row in **All groups**, and on a durable
+agent's row. The switcher keeps the registry name under the label.
 
 ```toml
 [labels]
@@ -1291,7 +1303,7 @@ row. The switcher keeps the registry name under the label.
 default = "Home"
 ```
 
-The key is the Herdr session name the switcher shows today, and `default` is the primary space. Quote
+The key is the Herdr session name the switcher shows today, and `default` is the primary group. Quote
 a name that holds anything but letters, digits, `-` and `_`.
 
 > **Note.** A label is display-only. Links (`?s=`), notifications, the crew and the terminal keep
@@ -1301,17 +1313,17 @@ Collie applies a few rules to every row:
 
 | rule | what happens |
 | --- | --- |
-| a name no space has | the row is kept and never shown |
+| a name no group has | the row is kept and never shown |
 | a value that is not a string, or is blank | the row is dropped and logged |
 | a control or invisible format character, tab or line break | replaced by a space |
 | more than 48 characters | cut to 48 and logged |
 
 A dropped row never costs you the rest of the file. Edits show within a few seconds, with no
-restart. In a crew, each machine labels its own spaces in its own `spaces.toml`.
+restart. In a crew, each machine labels its own groups in its own `spaces.toml`.
 
-### A folder for each space
+### A folder for each group
 
-When each space is one project, a launch from the dashboard should start in that project, not in
+When each group is one project, a launch from the dashboard should start in that project, not in
 your home folder. Name the folder in the same file, under the same registry name:
 
 ```toml
@@ -1319,50 +1331,55 @@ your home folder. Name the folder in the same file, under the same registry name
 "project-yt" = "~/projects/yt"
 ```
 
-A launcher row with no `cwd`, or a new space with an empty Where field, opens in the space's
+A launcher row with no `cwd`, or a new space with an empty Where field, opens in the group's
 folder. A row's own `cwd`, a folder typed in Where, and a pane's own folder all still win. The folder
 is absolute or starts with `~/`; a row with a `..` segment or a control character is dropped and
 logged. A folder that is not on disk at launch time falls back to home.
 
 ## Usage windows
 
-The figures beside the model show the limits the agent reports for Claude and Codex, usually the 5-hour and 7-day ones, with no setup. A plan that reports one limit shows one. A weekly limit for one model shows as `7d` and the model name (`7d Opus 30%`), and a row with more than three limits shows the first three and a count (`+1`). They read as a percentage of what is used (`7d 83%`) unless you choose dots in Settings, Chat and terminal, Context and limits.
+The figures beside the model show the limits the agent itself reports for Claude and Codex, usually the 5-hour and 7-day ones. A plan that reports one limit shows one. A weekly limit for one model shows as `7d` and the model name (`7d Opus 30%`), and a row with more than three limits shows the first three and a count (`+1`). They read as a percentage of what is used (`7d 83%`) unless you choose dots in Settings, Chat and terminal, Context and limits.
 
 ```bash
-# turn every source off
+# stop reading Codex's session files for its limits
 COLLIE_ACCOUNT_WINDOWS=0
-# turn on opencode and grok too, or name the ones you want
-COLLIE_ACCOUNT_WINDOWS=all
-COLLIE_ACCOUNT_WINDOWS=claude,codex
 ```
 
-Collie reads your Claude login file on this machine and asks Anthropic's usage endpoint, the same
-call Claude Code's /usage makes; nothing of the login is stored or sent elsewhere. Collie asks only
-while a pane of that harness is open, and it skips a login file that others may read (anything
-looser than `0600`) and a login that has expired. Codex sends no token: it reads its own files.
-Collie asks a vendor at most once in five minutes per agent, and after an HTTP 429 it waits as long as the `Retry-After` header says, and at least 15 minutes. The wait doubles on each 429 in a row, up to an hour, and the log says the real wait.
+Collie reads no login and asks no vendor for these numbers. It never opens, reads, copies or sends
+the login file of Claude Code, Codex or any other agent. Each figure is one the agent states on this
+machine.
 
-| form | what it turns on |
+- **Claude, always.** Claude Code hands the limits to its statusLine command on every answer,
+  for a Pro, Max or Ultra account. The statusLine Collie wraps writes them down, and the phone shows
+  them. With no wrapped statusLine Claude shows no limits: run `collie hooks install claude` where
+  you already have a statusLine ([Terminals](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)).
+  An API-key, Bedrock or Vertex session has no limits to show. `COLLIE_ACCOUNT_WINDOWS` does not
+  turn these off: they cost no read of any login and no network call.
+- **Codex, on by default.** On a ChatGPT login Codex writes the limits into its own session files
+  (`$CODEX_HOME/sessions`, or `~/.codex/sessions`). Collie reads the end of the newest files from the
+  last two hours, while a Codex pane is open, at most once in five minutes. A Codex on an API key has
+  no limits to show.
+
+`COLLIE_ACCOUNT_WINDOWS` governs only the Codex source.
+
+| form | what it does |
 | --- | --- |
-| unset, `1`, `on`, `true`, `yes` | the default set: `claude` and `codex` |
-| `0`, `off`, `false`, `no` | nothing: no login or session file is read and nothing is asked |
-| `all` | every source: `claude`, `codex`, `opencode` and `grok` |
-| `claude,codex` | the harnesses you name, in any case and with spaces |
+| unset, `1`, `on`, `true`, `yes`, `all` | Collie reads Codex's limits |
+| `0`, `off`, `false`, `no` | Collie reads no Codex session file |
+| a list such as `codex` or `claude,codex` | Codex is read when the list names it |
 
-An id Collie does not know is dropped with a warning, and only the ids it knows are on, so a typo
-never turns on a source you did not name. In the config file, `[bridge] account_windows` takes
-`true` or `false`, a string with the same forms, or an array such as `["claude", "codex"]`.
+`claude` in a list is accepted and changes nothing, because Claude's limits come from its statusLine.
+An id Collie does not know is dropped with a warning, so a typo never turns on a source you did not
+name. `opencode` and `grok` were removed, because they read another program's login: in a list they
+are ignored, with a warning that says so. In the config file, `[bridge] account_windows` takes `true`
+or `false`, a string with the same forms, or an array such as `["codex"]`.
 
-Each source reads a different thing.
+> **Note.** Up to 1.31.0 Collie read your Claude login file to ask Anthropic for the limits, and it
+> could read the OpenCode Go and Grok logins too. That road is gone. Claude's limits now need the
+> wrapped statusLine, and OpenCode Go and Grok show no limits. pi and OMP show none yet either.
 
-- **Claude, on by default.** Collie reads `~/.claude/.credentials.json`, or `$CLAUDE_CONFIG_DIR/.credentials.json`, and asks `api.anthropic.com`.
-- **Codex, on by default.** Collie reads no login and asks nobody. On a ChatGPT login Codex writes the windows into its own session files (`$CODEX_HOME/sessions`, or `~/.codex/sessions`), and Collie reads the end of the newest files from the last two hours. A Codex on an API key has no windows to show.
-- **OpenCode Go, off by default.** When you turn it on, Collie reads the `opencode-go` entry of OpenCode's login store (`~/.local/share/opencode/auth.json`, or under `$XDG_DATA_HOME`) and asks `opencode.ai`. With no Go entry it asks nothing.
-- **Grok, off by default.** When you turn it on, Collie reads the login `grok login` keeps (`~/.grok/auth.json`, or under `$GROK_HOME`) and asks `cli-chat-proxy.grok.com` for your credits.
-
-> **Note.** OpenCode Go and Grok follow the shape other tools use for these endpoints, and no live account has checked them yet. That is why they are off until you name them. pi and OMP show no windows here yet.
-
-`collie doctor` shows every source in its `account-windows` row: on or off, the file it reads and the host it asks. [Terminals](multiplexers.md#collie-writes-hooks-into-claudes-own-settings) has the statusLine road.
+`collie doctor` shows both in its `account-windows` row: where Claude's limits come from, and whether
+Codex is read.
 
 The context figure needs no setting. For pi, OMP, Codex and OpenCode, Collie reads the tokens of the last turn from the session log. It reads the model's window from Codex's log, or from the harness's own model list on disk (pi's `models-store.json`, OMP's `models.db`, OpenCode's `~/.cache/opencode/models.json`). A model that list does not name shows the token count (`ctx 222k`) and no percentage, and the Dots view draws nothing for it; the model name still shows. The tag also shows the session's cost in dollars after the figures when the harness reports one: Claude Code through the wrapped status line, pi, OMP and OpenCode from their logs. Codex has none, so its tag shows no cost.
 
@@ -1484,6 +1501,16 @@ The first time Collie sees an Enter press from a real keyboard and you have not 
 still adds its new line, and one line above the reply box says "Using a keyboard? Enter can send."
 **Turn on** switches it on. The close button switches it off. Either way the line does not come back
 on this device, and **Enter sends** in Settings still changes the choice.
+
+## Scroll closes the keyboard
+
+Open **Settings → Keys and touch → Scroll closes the keyboard** and turn it off to keep the on-screen
+keyboard up while you scroll back through a pane.
+
+With the switch on, the default, a one-finger scroll towards older text puts the keyboard away. The
+reply box keeps its draft, and a tap on it brings the keyboard back. With the switch off, the reply
+box keeps its focus through the scroll, so you can read back and go on typing. The choice is stored
+per device.
 
 ## Large screens
 
@@ -1670,7 +1697,7 @@ session shows its pins again. The machine copies the block from its own log and 
 phone sends. A session keeps at most 100 pins, and a tool card pins with its name, its input and its
 result as Chat shows them, capped as Chat caps them. A pin is a copy that outlives the log, and every
 paired device can read it, tool results included. Unpin it to delete the copy. A reply that is still
-being written, a picture, a shell pane, a read-only device, a saved copy and a machine on a Collie
+being written, a picture, a shell pane, a read-only device, a saved copy and a machine on a build
 older than 1.28.0 offer no Pin. On a crew, a member keeps its own pins and the phone reaches them
 through the lead.
 

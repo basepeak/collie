@@ -103,6 +103,12 @@ import { SentStore, sentFileIo, sentRecorder } from "./sent.ts";
 import { WorktreeChoiceStore } from "./worktree-choices.ts";
 import { WorktreeFolderSettingStore } from "./worktree-folder-setting.ts";
 import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
+import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
+import { ClientBoxes } from "./walky/client-box.ts";
+import { ClientSend, type ClientSendDeps } from "./walky/client-send.ts";
+import { ClientAsks } from "./hill/client-ask.ts";
+import { clientCrewDoor } from "./walky/client-crew.ts";
+import { sessionViewOf } from "./api/mcp-tools.ts";
 import {
   LOCAL_SECRET_FILENAME,
   type LocalCredential,
@@ -250,9 +256,10 @@ import { Snooze } from "./snooze.ts";
 import { StateEngine } from "./state-engine.ts";
 import { SubagentTracker } from "./subagents.ts";
 import { TodoTracker } from "./todos.ts";
+import { WaitingWords } from "./waiting-words.ts";
 import { diskUsageFiles, usageDir, UsageTracker } from "./usage.ts";
 import { UsageSeen, usageSeenIo } from "./usage-seen.ts";
-import { AccountWindows, defaultAccountSources, diskCredentialSeams, isTurnEnd } from "./account-windows.ts";
+import { AccountWindows, defaultAccountSources, diskAccountSeams, isTurnEnd } from "./account-windows.ts";
 import { realLinkDisk } from "./account-links.ts";
 import { Accounts, ownJournalRoots, seenReading } from "./accounts-routes.ts";
 import { AccountStore, accountsFileIo } from "./accounts-store.ts";
@@ -312,6 +319,7 @@ import { ClearService } from "./surface/clear.ts";
 import { StopService, type StopDeps } from "./surface/stop.ts";
 import { DequeueService } from "./surface/dequeue.ts";
 import { gateFor } from "./surface/key-gate.ts";
+import { SilhouetteRing } from "./report-shape.ts";
 import { RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
 import { openPaneLock, paneLockDir, type PaneLockFiles } from "./surface/pane-lock.ts";
 import { ProgramDriver, type ProgramPort } from "./surface/durable-driver.ts";
@@ -320,6 +328,9 @@ import { HoldStore } from "./surface/holds.ts";
 import { SurfaceLedger } from "./surface/counters.ts";
 import { deliverEdge, EdgeRouter, type EdgeTarget } from "./surface/edges.ts";
 import { AskRemindBook } from "./hill/remind.ts";
+import { AskStamps } from "./hill/ask-stamps.ts";
+import { ASK_FOREGROUND_ANSWER_MS, ASK_FOREGROUND_MARK_MS, AskForegroundBook, procAskAncestry } from "./hill/ask-foreground.ts";
+import { AskProcessLiveness } from "./hill/ask-process.ts";
 import { ASKS_ANSWERS_SUBJECT } from "../web/src/lib/hill/answers-message.ts";
 import { normalizePrompt } from "../web/src/lib/surface/edges.ts";
 import { sendLines } from "../web/src/lib/surface/send.ts";
@@ -386,6 +397,10 @@ import { WalkyService } from "./walky/service.ts";
 import { siblingDirsOf, SiblingLogs } from "./walky/siblings.ts";
 import { walkySocketPath, WalkyServer } from "./walky/socket.ts";
 import { ApiSocket, apiSocketPath, type RunTokenHolder } from "./api/socket.ts";
+import { DoorSocket, doorSocketPath, type DoorHandler } from "./door/listener.ts";
+import { loadPeerReader } from "./door/peer.ts";
+import { ancestorsOf, placeDoorCaller, procParentOf, procUidOf, type DoorTarget } from "./door/place.ts";
+import { DOOR_SWITCH_POLL_MS, doorSwitchStamp, readDoorSwitch, writeDoorState } from "./door/switch.ts";
 import { LOCAL_TIER_RIGHTS } from "./api/operations.ts";
 import { apiListedPane } from "./api/listed.ts";
 import { apiTable, buildApiWorld } from "./api/world.ts";
@@ -880,6 +895,10 @@ await notifyPrefs.load();
 // `/api/pair`, and `collie pair` on this host is how the first device gets in.
 const pairing = new PairingStore(filePairingIo(cfg.stateDir));
 
+// Named client tokens (M109 spec 01, bridge/client-tokens.ts): their own file, written only by
+// `collie token`, re-read per request like the registry above. Never synced to a deputy.
+const clients = new ClientTokenStore(fileClientTokensIo(cfg.stateDir));
+
 /**
  * The registry for a caller that reports rather than gates, or null while the file is there and
  * unreadable (`RegistryUnreadableError`). Never the empty registry in that case: an unreadable store
@@ -967,16 +986,15 @@ const paneCache =
 const todos = journals === null ? null : new TodoTracker(journals, Date.now);
 // Each pane's running subagents (bridge/subagents.ts), read on the same poll as the todo list.
 const subagents = journals === null ? null : new SubagentTracker(journals, Date.now);
-// The account's 5-hour and 7-day windows (bridge/account-windows.ts, ADR 0118): one ask to the vendor
-// with the operator's own harness login, read on this machine, only while a pane of that harness is
-// here (Codex needs no ask: its own session files carry them). `COLLIE_ACCOUNT_WINDOWS` names the harnesses: unset is
-// claude and codex, `all` adds the unverified opencode and grok, `0` turns it off: no login is read and nothing is asked.
+// The account's 5-hour and 7-day windows (bridge/account-windows.ts, ADR 0191): only what the agent
+// states. Codex writes them into its own session files, read only while a pane of it is here; Claude
+// states them to the wrapped statusLine, whose usage files the tracker below reads. No login is read
+// and no vendor is asked. `COLLIE_ACCOUNT_WINDOWS` governs only the Codex source: `0` reads no session
+// file, and Claude's statusLine windows show whatever it says.
 const accountWindows = new AccountWindows({
   enabled: cfg.accountWindows.length > 0,
-  sources: defaultAccountSources(diskCredentialSeams(process.env), cfg.accountWindows),
-  fetch: (url, init) => fetch(url, init),
+  sources: defaultAccountSources(diskAccountSeams(process.env), cfg.accountWindows),
   now: Date.now,
-  userAgent: `collie/${crewVersion}`,
   log: (line) => console.log(line),
 });
 // Each pane's context use and subscription windows (bridge/usage.ts), from the files the statusLine
@@ -1835,6 +1853,9 @@ if (sendStore !== null) {
 // Created with either flag, so an instance that computes no Surface touches no new file. It never
 // blocks a send and never changes a verdict. Made before the hold queue, whose start counts expired sends.
 const surfaceLedger = cfg.sendProtocol || cfg.surfaceShadow ? new SurfaceLedger(cfg.stateDir) : null;
+// The blanked shape captures of refused sends, for Report a problem (ADR 0123 amendment 2026-11-25): one
+// ring for the whole bridge, 8 entries, memory only, never a raw row.
+const silhouetteRing = new SilhouetteRing();
 // The hold queue (M56 spec 15): a send the harness cannot take during its turn waits here, one file per
 // request under `<stateDir>/held/`, and is replayed on start. A request that was going out when the
 // last run stopped was settled `unknown` above; its row ends with that, the text kept for a Resend.
@@ -1856,6 +1877,9 @@ let walkyReleaseCheck: ((requestId: string, session: string, paneId: string) => 
 // Surface, so an instance that computes no Surface takes no edge. Each session that can take edges
 // adds its target in `makeSession`; the router reads only the targets of sessions still registered.
 const edgeTargets = new Map<string, HoldTarget>();
+// The local door's pane guard (ADR 0181): every session's panes as the adapter's beacon matcher places a
+// marker on them, with or without hook edges, so the guard sees every pane the bridge drives.
+const doorTargets = new Map<string, DoorTarget>();
 // This bridge's hook target file (bridge/beacon/hook-targets.ts): written once the router takes
 // edges, kept on each liveness tick, removed on a clean stop.
 let hookTarget: HookTargetRegistration | null = null;
@@ -1914,7 +1938,9 @@ const insideHub =
         queue: new CommandQueue(),
         place: (hello) => {
           const live = new Set(registry.ordered().map((runtime) => runtime.name));
-          return placeHello(hello, [...edgeTargets].filter(([name]) => live.has(name)).map(([, target]) => target), procBeaconLiveness());
+          return placeHello(hello, [...edgeTargets].filter(([name]) => live.has(name)).map(([, target]) => target), procBeaconLiveness(), {
+            agentPid: (agentSession) => edgeRouter?.pidOfAgentSession(agentSession),
+          });
         },
       });
 /** Whether a pane is linked: the pane read, the install ping's trouble rows and its tally all read this one function. */
@@ -1979,8 +2005,15 @@ const eventBus = new EventBus({ machine: () => bridgeId.id });
 
 // The reminder of open asks that rides on the prompt (.adr/0178, bridge/hill/remind.ts): which asks each turn
 // handed out, paired with the pane's prompt edges, and the prompts the bridge typed. In memory: a restart
-// forgets the turns, and the next prompt starts again.
-const askReminders = new AskRemindBook();
+// forgets the turns, and the next prompt starts again. The asks' stamps (which conversation posted each, from
+// which pane) are kept in `<stateDir>/asks/stamps.json` (.adr/0180), so an ended ask survives a restart.
+const askReminders = new AskRemindBook(Date.now, new AskStamps(hillDir(cfg.stateDir)));
+// Whether the process that last named an ask's conversation still runs (.adr/0180): the last reading per process.
+const askProcesses = new AskProcessLiveness(procBeaconLiveness());
+// Who owns an ask's pane's terminal (.adr/0180): the multiplexer's foreground read per session (Herdr, the
+// core), and the process table (stopped processes, parent chains; Linux).
+const askForeground = new AskForegroundBook();
+const askAncestry = procAskAncestry();
 
 const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const built = endpoint.kind === "program" ? programAdapter(endpoint.source) : terminalAdapter(endpoint.socketPath);
@@ -1990,6 +2023,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The worktree capability sits just inside it, outside the beacon and hint wrappers: it reads their
   // declaration and lifts `createWorktree` from `createSpace` plus git (bridge/worktree-capability.ts).
   const herdr = withRepoFacts(withWorktreeCapability(withBeaconsIfBlind(built.adapter, target), { git: worktreeGit }), { facts: (folder) => repoFactsOf(folder, nodeGitHeadDisk, homedir()) });
+  askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
   const engine = new StateEngine(herdr, cfg.pollMs, {
     argvNames: museNames === undefined ? {} : { [ARGV_NAMED_AGENT]: museNames },
     titles: sessionTitles === null ? undefined : (pane) => sessionTitles.forPane(pane),
@@ -2089,8 +2123,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   }
   engine.onUpdate((s) => void usage.refresh(s.agents, name).catch(() => {}));
   // The account windows ride the same poll (first reading, then every five minutes while a pane of the
-  // harness is here) and a turn's end (an ask starts at most once in five minutes per harness).
-  // Neither waits on the ask.
+  // harness is here) and a turn's end (a read starts at most once in five minutes per harness).
+  // Neither waits on the read.
   engine.onUpdate((s) => accountWindows.observe(s.agents, name));
   engine.onTransition((agent, from, to) => {
     if (isTurnEnd(from, to)) accountWindows.poke(agent.agent);
@@ -2110,12 +2144,20 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const sink = makeNotifySink(push, herdPushGate(crew.mode, snooze), herdTagFor(isPrimary, name), {
     session: isPrimary ? undefined : name,
   });
+  // What each blocked pane waits on, read from its journal on the poll, so its push can say it
+  // (waiting-words.ts, ADR 0186). On by default; off when the config says `push_words = false`, when
+  // transcripts are off, or in peer mode (the lead pushes for this machine, with no words). The Settings
+  // switch (notify-prefs `words`) is read live: while it is off nothing is read and nothing is kept.
+  const waiting = cfg.pushWords && journals !== null && crew.mode !== "peer" ? new WaitingWords(journals) : null;
+  const wordsOn = (): boolean => notifyPrefs.current().words;
+  if (waiting !== null) engine.onUpdate((s) => void waiting.refresh(wordsOn() ? s.agents : []));
   const notifications = new NotificationCoordinator(
     clock,
     sink,
     cfg.notifyDelayMs,
     (status) => notifyPrefs.isNotifiable(status),
     () => notifyPrefs.current().individual,
+    waiting === null ? undefined : (paneId) => (wordsOn() ? waiting.get(paneId) : undefined),
   );
   // A pane whose adapter raises asks as data (ADR 0100) does not push on its way into `blocked`: the
   // ask guard decides, once per ask, after each poll. Every other pane, and every other transition,
@@ -2238,6 +2280,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           locks,
           ring,
           ledger: surfaceLedger ?? undefined,
+          silhouettes: silhouetteRing,
           profile: paneProfile,
           // A pane the multiplexer names no agent on is named by the program in its foreground (#793).
           paneHarness: foregroundRead === undefined ? undefined : createPaneHarness({ read: foregroundRead, binaries: harnessBinaries, probe: paneProbe }),
@@ -2255,6 +2298,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           blindSent: sentRecorder(sentStore, () => engine.current().shellPanes),
           // A box proven stale (a probe that missed it, and a second read of the same rows): the Surface says so until the rows change.
           staleFrame: (paneId, frame) => surface?.markStale(paneId, frame),
+          // A suggestion a probe proved (issue 854): the Surface reads that box as empty until it shows anything else.
+          suggestion: (paneId, ghost) => surface?.markSuggestion(paneId, ghost),
           // The data road (M99 spec 03): only with the inside socket open, and read again per send.
           data: insideHub === null ? undefined : { enabled: insideOn, door: insideHub },
         })
@@ -2265,6 +2310,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // one opens a window, a gone one is forgotten. The poll's Surface ends a window above.
   if (send !== undefined) {
     engine.onUpdate((s) => {
+      // A kept shape goes with its pane.
+      silhouetteRing.keepOnly(name, new Set([...s.agents.map((agent) => agent.paneId), ...s.shellPanes.map((shell) => shell.paneId)]));
       launchWindow.observe(name, [
         ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent })),
         ...s.shellPanes.map((shell) => ({ paneId: shell.paneId, agent: null })),
@@ -2301,6 +2348,23 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // This session's hook edges (M56 spec 11): a terminal session with a Surface and a beacon matcher.
   // Herdr has a matcher for this alone; tmux and zellij use the one that lifts their agents.
   const edgeFactory = factoryFor(muxRegistry, built.adapter.mux);
+  const doorMatcher = edgeFactory?.beaconMatcher?.(target);
+  if (doorMatcher !== undefined) {
+    doorTargets.set(name, {
+      session: name,
+      matcher: doorMatcher,
+      paneIds: () => {
+        const { agents, shellPanes } = engine.current();
+        return [...agents, ...shellPanes].map((pane) => pane.paneId);
+      },
+      isAgent: (paneId) => engine.current().agents.some((pane) => pane.paneId === paneId && pane.kind !== "shell"),
+      // Herdr and the Herdr core report a pane's foreground pids; the asks' book reads them (doorForegroundOf:
+      // up to 30 s old for a read, 3 s for a write). Other multiplexers: no fact.
+      foreground: (paneId, write) => doorForegroundOf(name, paneId, write),
+    });
+  } else {
+    doorTargets.delete(name);
+  }
   const edgeMatcher = surface === undefined || edgeRouter === null ? undefined : edgeFactory?.beaconMatcher?.(target);
   if (surface !== undefined && edgeRouter !== null && edgeMatcher !== undefined) {
     const foreground = herdr.foregroundProcesses?.bind(herdr);
@@ -2317,7 +2381,10 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
       // never reaches the fold (deliverEdge), only the hold book.
       deliver: (paneId, edge) => {
         // The marks of the pane's asks move on its own turns (.adr/0178): the pane's own edges only, never a subagent's.
-        if (edge.record.agent === undefined) hill.askEdge({ session: name, paneId }, edge.kind, edge.record.at, edge.record.promptHash);
+        if (edge.record.agent === undefined) {
+          const facts = edge.record.session === undefined ? { pid: edge.record.pid, pidStartTime: edge.record.pidStartTime } : { session: edge.record.session, pid: edge.record.pid, pidStartTime: edge.record.pidStartTime };
+          hill.askEdge({ session: name, paneId }, edge.kind, edge.record.at, edge.record.promptHash, facts);
+        }
         deliverEdge(
           {
             fold: (pane, kind, at) => surface.edge(pane, kind, at),
@@ -2413,7 +2480,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const stop = endpoint.kind === "terminal" ? new StopService(stopped === undefined ? stopDeps : { ...stopDeps, stopped }) : undefined;
   const withStop = stop === undefined ? withHold : { ...withHold, stop };
   // A Clear of the harness's box (ADR 0116, the Clear paragraph): the same mux, key gate and profile as the Stop.
-  const clear = endpoint.kind === "terminal" ? new ClearService({ mux: herdr, gate: gateFor(herdr), profile: paneProfile, staleFrame: (paneId, frame) => surface?.markStale(paneId, frame) }) : undefined;
+  const clear = endpoint.kind === "terminal" ? new ClearService({ mux: herdr, gate: gateFor(herdr), profile: paneProfile, staleFrame: (paneId, frame) => surface?.markStale(paneId, frame), suggestion: (paneId, ghost) => surface?.markSuggestion(paneId, ghost) }) : undefined;
   const withClear = clear === undefined ? withStop : { ...withStop, clear };
   // The take-back of a waiting queue (ADR 0122, the 2026-11-22 addendum): the Stop's mux, key gate and profile,
   // inside the Send Protocol's pane lock, so it needs the protocol on.
@@ -2533,7 +2600,8 @@ const walkyRawPanes = (): Omit<WalkyPane, "instance" | "off">[] =>
       const facts = { paneId: view.paneId, cwd: view.cwd, branch: head?.kind === "branch" ? head.name : null, paneLabel: view.paneLabel, terminalTitle: view.terminalTitle };
       // The last status change comes from the activity ledger: the engine's views carry no time (it rides the wire at serialise time).
       const activeAt = activity.get(rt.name, view.paneId)?.activeAt ?? null;
-      const space = spaceOfPane(walkyMemberId ?? LOCAL_MEMBER, view);
+      // A pane outside the instance's first session keys under its group (space.ts, 2026-11-24).
+      const space = spaceOfPane(walkyMemberId ?? LOCAL_MEMBER, view, rt.isPrimary ? null : rt.name);
       const row = { session: rt.name, paneId: view.paneId, agent, harness: agent ? view.agent : null, label: labelOf(facts, !cfg.redact), state: view.status, activeAt, terminal: rt.send !== undefined, space };
       // The session's names ride for `who` (walky/names.ts): the person's name and the agent's own title.
       return withNames(row, namesOfPane(view, !cfg.redact));
@@ -2620,6 +2688,9 @@ walkyInstanceTimer.unref();
 const walkySeen = new WalkySeen(join(cfg.stateDir, "walky"));
 // How many messages this machine refused, per reason and with no body: for `doctor` and the Crew page.
 const walkyRefusals = new RefusalCounter(join(cfg.stateDir, "walky"));
+// The mailboxes of the client tokens at level `send` (M109 spec 04): a token that stops working gets nothing
+// new, and its held messages are taken back.
+const clientBoxes = new ClientBoxes(join(cfg.stateDir, "walky"), (tokenId) => clients.liveById(tokenId, "send"));
 // Across the crew (CREW_PROTOCOL §21). A member hands every message for another machine to its lead,
 // signed; the lead delivers and routes it on with its attestation. The lead's half needs the lead
 // runtime, which is built after the sessions, so it is assigned below and read through this holder.
@@ -2646,6 +2717,7 @@ const walky = new WalkyService({
   refusals: walkyRefusals,
   off: walkyOff,
   host: walkyHost,
+  clients: clientBoxes,
   memberId: walkyMemberId,
   enabled: () => cfg.walky,
   pairLimit: cfg.walkyPairLimit,
@@ -2822,7 +2894,26 @@ const hill = new HillService({
   },
   // The pane's current agent session as its own hook edges name it (surface/edges.ts): the reminder answers
   // only that session, and a `/clear` closes only what the conversation it cleared posted.
-  paneAgentSession: (session, paneId) => edgeRouter?.agentSessionOf(session, paneId) ?? null,
+  paneAgentSession: (session, paneId) => {
+    const view = edgeRouter?.agentSessionViewOf(session, paneId);
+    if (view === undefined) return null;
+    return { current: view.current, previous: view.previous, process: { pid: view.pid, startTime: view.pidStartTime }, startSource: view.startSource ?? null };
+  },
+  // "Keep, mark ended" (.adr/0180): whether an ask's pane is still listed, an agent's or a shell's, from a census
+  // read with success; unknown for a session this bridge does not run or has not read. And the liveness of the
+  // process that last named the ask's conversation.
+  panePresent: (session, paneId) => {
+    const runtime = registry.get(session);
+    if (runtime === undefined || runtime.name !== session) return null;
+    const now = runtime.engine.current();
+    if (now.bridge !== "connected") return null;
+    return [...now.agents, ...now.shellPanes].some((pane) => pane.paneId === paneId);
+  },
+  processAlive: (process) => askProcesses.alive(process),
+  processSeen: (process) => askProcesses.seen(process),
+  paneForeground: (session, paneId, maxAgeMs) => askForeground.fact(session, paneId, maxAgeMs),
+  refreshForeground: (session, paneId) => askForeground.refresh(session, paneId),
+  ancestry: askAncestry,
   askFiles: askFilesResolver({
     paneRoot: (paneId) => agentPaneFilesRoot(registry.all().map((rt) => rt.engine.current()), paneId, homedir()),
     home: homedir(),
@@ -2830,6 +2921,15 @@ const hill = new HillService({
   }),
   memberId: bridgeId.id,
   keepId: bridgeId.keep,
+  // A program's ask (M109 spec 04, build 2): the sweep closes the open asks of a token that stopped working, and
+  // the person's answer goes to the token's mailbox as data. Nothing of it is ever typed.
+  clientLive: (tokenId) => clients.liveById(tokenId, "send"),
+  clientAnswered: (decision) => {
+    const tokenId = decision.from.clientId;
+    const answer = decision.answer;
+    if (tokenId === undefined || answer === null || (decision.state !== "answered" && decision.state !== "dismissed")) return;
+    clientBoxes.addAnswer(tokenId, { askId: decision.id, state: decision.state, intent: answer.intent, label: answer.label, text: answer.text });
+  },
   machine: hostname(),
   audit: (entry) => audit.record(entry),
   // A trick's decision (M94): the answer reaches the trick's program as a tap. `tricks` is made further
@@ -2973,7 +3073,9 @@ const walkyServer = new WalkyServer({
     return [...edgeTargets].filter(([name]) => live.has(name)).map(([, target]) => target);
   },
 });
-if (await walkyServer.start()) console.log(`[walky] socket at ${walkySocketPath(cfg.stateDir)}`);
+// No socket (Windows): a program's message is typed whole there, the inline form (M109 spec 04, decision 1).
+const walkySocketUp = await walkyServer.start();
+if (walkySocketUp) console.log(`[walky] socket at ${walkySocketPath(cfg.stateDir)}`);
 const refreshTimer = setInterval(() => {
   void registry.refresh();
   void checkpointRuntime();
@@ -4224,6 +4326,72 @@ const repoFacts =
 // tells it (`onLocalApi`, from `TricksService.localApiWanted`: `switchedOn()` and `deps.active`) when it
 // moves, on a scan and on every tick, so a switch written by the terminal closes the socket within a second.
 const localApiWanted = (wanted: boolean): boolean => wanted;
+// The API's world, once: the trick socket's table reads it, and so do the MCP endpoint's tools (M109 spec 03,
+// `startServer({ apiWorld })`), so both faces see the bridge through the same narrow getters.
+const apiWorld = buildApiWorld({
+  version: () => collieVersion(rootDir),
+  machine: () => bridgeId.id,
+  // The one filter for real panes (review row 30): no trick session reaches an operation.
+  panes: () => registry.all().flatMap((rt) => realAgentPanes(rt.engine.current().agents).map((pane) => ({ muxSession: rt.name, pane }))),
+  instances: walkyInstances,
+  bus: eventBus,
+  accounts,
+  inside: insideHub,
+  // The phone's own read of a pane (server.ts `readPane`): same request shape, same hint.
+  readScreen: async (muxSession, paneId, lines) => {
+    const rt = registry.all().find((candidate) => candidate.name === muxSession);
+    if (rt === undefined) return { ok: false };
+    const grid = await rt.herdr.readGrid(paneId, recentRead(lines, paneReadHint(rt.engine, paneId)));
+    return grid.ok ? { ok: true, text: grid.value.text, truncated: grid.value.truncated } : { ok: false };
+  },
+  hill,
+  // `machines` (spec 04, decision 6): the Machines page's rows and the crew overview, from memory.
+  machineWatch: machineWatch ?? null,
+  crewStatus: () => crewStatus?.() ?? null,
+  // A crew peer keeps no watch: its own row, from the sampler it serves its lead from.
+  selfMachine: () => {
+    const self = machineRoster().find((entry) => entry.isLead) ?? { id: bridgeId.id, name: hostname() };
+    const row: MachineRow = { id: self.id, name: self.name, isLead: true, health: "reachable", alerts: {}, firing: [] };
+    const sample = machineSampler.latest();
+    if (sample !== null) row.sample = sample;
+    return row;
+  },
+  defaultLines: cfg.readLines,
+});
+/** How often the lead looks at the program's messages held on members (M109 spec 04, decision 6). */
+const CLIENT_SWEEP_MS = 10_000;
+
+/** The lead's half of the client path for a program's message, or nothing on a bridge that leads no crew. */
+function clientCrewDeps(): Pick<ClientSendDeps, "knowsMember" | "memberTakes" | "toMember" | "offToMember"> {
+  const lead = crewLead;
+  if (lead === undefined) return {};
+  return clientCrewDoor(lead, (entry) => audit.record({ action: entry.action, host: entry.host, detail: forwardAuditDetail(entry) }));
+}
+
+// A program's message to one session and its mailbox (M109 spec 04): the HTTP routes and the MCP tools call it.
+// Sessions are resolved as the local API resolves them; the delivery is walky's own.
+const clientSend = new ClientSend({
+  sessions: sessionViewOf(apiWorld),
+  memberId: () => walkyMemberId,
+  walky,
+  enabled: () => cfg.walky,
+  boxes: clientBoxes,
+  inline: () => !walkySocketUp,
+  audit: (action, detail) => audit.record({ action, detail }),
+  // On a lead, a member's session by the client path, version 2 (bridge/walky/client-crew.ts). The forward's own
+  // line names the member and the outcome; the text is in no line.
+  ...clientCrewDeps(),
+});
+// A program's ask on the person's phone (M109 spec 04, build 2): the HTTP routes and the MCP tool call it.
+const clientAsks = new ClientAsks({
+  hill,
+  boxes: clientBoxes,
+  audit: (action, detail) => audit.record({ action, detail }),
+});
+// On a lead, the take-back across the crew (decision 6): every 10 seconds one look at the messages held on members;
+// a dial only for a client that stopped working, once per member and client.
+const clientSweepTimer = setInterval(() => void clientSend.sweepRemote(), CLIENT_SWEEP_MS);
+clientSweepTimer.unref();
 const localApi =
   cfg.tricksDir === undefined
     ? undefined
@@ -4237,38 +4405,7 @@ const localApi =
         },
         // Exactly the API's world (bridge/api/world.ts `buildApiWorld`): the real services by narrow types;
         // the builder holds the one literal, `satisfies ApiWorld`, then `narrowWorld`.
-        table: apiTable(
-          buildApiWorld({
-            version: () => collieVersion(rootDir),
-            machine: () => bridgeId.id,
-            // The one filter for real panes (review row 30): no trick session reaches an operation.
-            panes: () => registry.all().flatMap((rt) => realAgentPanes(rt.engine.current().agents).map((pane) => ({ muxSession: rt.name, pane }))),
-            instances: walkyInstances,
-            bus: eventBus,
-            accounts,
-            inside: insideHub,
-            // The phone's own read of a pane (server.ts `readPane`): same request shape, same hint.
-            readScreen: async (muxSession, paneId, lines) => {
-              const rt = registry.all().find((candidate) => candidate.name === muxSession);
-              if (rt === undefined) return { ok: false };
-              const grid = await rt.herdr.readGrid(paneId, recentRead(lines, paneReadHint(rt.engine, paneId)));
-              return grid.ok ? { ok: true, text: grid.value.text, truncated: grid.value.truncated } : { ok: false };
-            },
-            hill,
-            // `machines` (spec 04, decision 6): the Machines page's rows and the crew overview, from memory.
-            machineWatch: machineWatch ?? null,
-            crewStatus: () => crewStatus?.() ?? null,
-            // A crew peer keeps no watch: its own row, from the sampler it serves its lead from.
-            selfMachine: () => {
-              const self = machineRoster().find((entry) => entry.isLead) ?? { id: bridgeId.id, name: hostname() };
-              const row: MachineRow = { id: self.id, name: self.name, isLead: true, health: "reachable", alerts: {}, firing: [] };
-              const sample = machineSampler.latest();
-              if (sample !== null) row.sample = sample;
-              return row;
-            },
-            defaultLines: cfg.readLines,
-          }),
-        ),
+        table: apiTable(apiWorld),
         granted: LOCAL_TIER_RIGHTS,
         platform: HOST.platform,
       });
@@ -4451,8 +4588,88 @@ const repoTricks =
 void officialTricks?.sweep();
 void repoTricks?.sweep();
 
+// The local door (ADR 0181): `<stateDir>/door/sock`. OFF until a person runs `collie door on`; the switch
+// file is read again every two seconds (bridge/door/switch.ts), so the door opens and closes with no
+// restart. `COLLIE_DOOR=off` locks it shut. Built before the front door so `startServer` can hand it the
+// handler, first switched after it listens. No door on Windows or macOS in this build, and none where the
+// peer credentials cannot be read (fail closed, one log line per reason).
+let doorHandler: DoorHandler | null = null;
+const doorLiveness = procBeaconLiveness();
+const doorProc = procProbe();
+const readProcText = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+const doorParentOf = procParentOf(readProcText);
+/**
+ * A pane's foreground pids for the door's guard, from the asks' foreground book. A read through the door takes
+ * a reading up to 30 s old (the age ADR 0180 allows for a mark), so a polling client starts at most one read per
+ * pane in that time; a write needs one at most 3 s old (the age ADR 0180 demands before an answer). Null: no fact.
+ */
+function doorForegroundOf(session: string, paneId: string, write: boolean): Promise<readonly number[] | null> {
+  return askForeground.within(session, paneId, write ? ASK_FOREGROUND_ANSWER_MS : ASK_FOREGROUND_MARK_MS);
+}
+// The bridge's own ancestors, read once: an unreadable one (the user's `systemd --user`) ends the guard's walk.
+const doorSharedAncestors = ancestorsOf(process.pid, doorParentOf);
+const doorSocket = !cfg.doorAllowed
+  ? null
+  : new DoorSocket({
+      socketPath: doorSocketPath(cfg.stateDir),
+      platform: HOST.platform,
+      loadReader: () => loadPeerReader(HOST.platform),
+      handler: () => doorHandler,
+      startTimeOf: (pid) => doorLiveness.startTimeOf(pid),
+      place: (pid, startTime, ask) =>
+        placeDoorCaller(pid, startTime, {
+          environOf: (p, names) => doorProc.environOf?.(p, names) ?? null,
+          parentOf: doorParentOf,
+          uidOf: procUidOf(readProcText),
+          uid: process.getuid?.() ?? -1,
+          sharedAncestors: doorSharedAncestors,
+          startTimeOf: (p) => doorLiveness.startTimeOf(p),
+          targets: () => {
+            const live = new Set(registry.ordered().map((runtime) => runtime.name));
+            return [...doorTargets].filter(([name]) => live.has(name)).map(([, target]) => target);
+          },
+          agentProcesses: () => edgeRouter?.agentProcesses() ?? [],
+        }, ask),
+      audit: (entry) => audit.record(entry),
+    });
+if (!cfg.doorAllowed) console.log("[door] no local door: COLLIE_DOOR=off locks it");
+if ((process.env.COLLIE_DOOR ?? "").trim().toLowerCase() === "on") console.log("[door] COLLIE_DOOR=on turns nothing on; the door opens with `collie door on`");
+
+/** Follow the door's switch: open or close the door when it moves, and write what happened for `collie door status`. */
+let doorStamp: string | null | undefined;
+let doorTurning = false;
+const followDoorSwitch = async (): Promise<void> => {
+  if (doorTurning) return;
+  const stamp = doorSwitchStamp(cfg.stateDir);
+  if (stamp === doorStamp) return;
+  doorStamp = stamp;
+  doorTurning = true;
+  try {
+    const on = readDoorSwitch(cfg.stateDir).on;
+    let open = false;
+    let reason: string | null = null;
+    if (doorSocket === null) reason = on ? "COLLIE_DOOR=off locks it" : null;
+    else if (on) {
+      open = await doorSocket.start();
+      reason = open ? null : doorSocket.closedReason();
+    } else await doorSocket.stop();
+    writeDoorState(cfg.stateDir, { pid: process.pid, open, reason, at: new Date().toISOString() });
+  } catch (err) {
+    console.warn(`[door] could not follow the switch: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    doorTurning = false;
+  }
+};
+
 const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer({
   cfg,
+  door: doorSocket === null ? undefined : { instance: collieInstance, ready: (handler) => { doorHandler = handler; } },
   registry,
   push,
   snooze,
@@ -4528,6 +4745,12 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   repoTricks,
   crew,
   pairing,
+  clients,
+  clientSend,
+  clientAsks,
+  events: eventBus,
+  // The MCP endpoint's tools (M109 spec 03) read through the same world as the trick socket's table.
+  apiWorld,
   launcherCopy: launcherCopySeam,
   localCredential,
   stt,
@@ -4672,6 +4895,9 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
     return null;
   },
 }));
+await followDoorSwitch();
+const doorSwitchTimer = setInterval(() => void followDoorSwitch(), DOOR_SWITCH_POLL_MS);
+doorSwitchTimer.unref?.();
 
 const shutdown = async () => {
   console.log("\n[bridge] shutting down");
@@ -4682,6 +4908,7 @@ const shutdown = async () => {
   await removeLocalSecret(cfg.stateDir, localSecret);
   clearInterval(refreshTimer);
   clearInterval(walkyInstanceTimer);
+  clearInterval(clientSweepTimer);
   edgeRouter?.stop();
   hookTarget?.remove();
   holdServer?.stop();
@@ -4691,9 +4918,16 @@ const shutdown = async () => {
   // Closes the trick runner's file watches and its bus subscription.
   tricks?.stop();
   await localApi?.stop();
+  clearInterval(doorSwitchTimer);
+  await doorSocket?.stop();
+  try {
+    writeDoorState(cfg.stateDir, { pid: process.pid, open: false, reason: "this Collie stopped", at: new Date().toISOString() });
+  } catch {
+    // The status reads a dead pid as closed anyway.
+  }
   registry.disposeAll();
-  // The codex speech-to-text provider owns a `codex app-server` child (bridge/stt/codex-auth.ts).
-  // A no-op when speech-to-text is off, or configured to a provider that holds nothing open.
+  // Lets go of whatever the speech-to-text provider holds open. A no-op when speech-to-text is off, or
+  // configured to a provider that holds nothing open.
   stt.close();
   // Writes are debounced, so the last few seconds of "you looked at this" live only in memory —
   // persist them before exiting, or every restart quietly resurrects alerts you'd already cleared.

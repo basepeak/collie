@@ -1277,6 +1277,9 @@ export const handlers = [
   // that wants a list overrides these two with its own.
   http.get("/api/folders", () => HttpResponse.json({ recent: [], favourites: [], home: "" })),
   http.post("/api/folders/star", () => HttpResponse.json({ recent: [], favourites: [], home: "" })),
+  // The Folder field's completion: no matching folder, so typing in the field shows no list. A test
+  // that wants rows overrides it.
+  http.get("/api/folders/complete", () => HttpResponse.json({ folders: [], truncated: false })),
   // The prompt-cache rule catalog. Two rows are enough for every sheet case: one plain and one the
   // operator moved. A test that wants a different catalog overrides this handler.
   http.get("/api/cache-rules", () => HttpResponse.json({ rules: fixtureCacheRules })),
@@ -1286,11 +1289,11 @@ export const handlers = [
   }),
   http.post("/api/notifications/clear", () => HttpResponse.json({ clearedSlots: [] })),
   http.get("/api/notifications/prefs", () =>
-    HttpResponse.json({ blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true }),
+    HttpResponse.json({ blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true, words: true }),
   ),
   http.post<never, Partial<{ blocked: boolean; done: boolean; individual: boolean; updates: boolean; cache: boolean }>>("/api/notifications/prefs", async ({ request }) => {
     const patch = await request.json();
-    return HttpResponse.json({ blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true, ...patch });
+    return HttpResponse.json({ blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true, words: true, ...patch });
   }),
   // The prompt-cache watch list (ADR 0042). The default world watches NOTHING and has the global switch
   // off, which is a fresh install: a test that wants a watched pane overrides these three.

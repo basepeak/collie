@@ -5,8 +5,9 @@ Collie shows each session on your phone in a pane. Chat reads the session from t
 record, so you can read it and answer it from your phone. The terminal view is one more way
 to look at the same pane.
 
-tmux, zellij and Rex call their own top-level group a session. Collie shows it as a space. This page
-uses "session" only for the conversation.
+Herdr, tmux, zellij and Rex use the word "session" for a grouping of their own. Collie calls a Herdr
+session a group, and a tmux, zellij or Rex session a space. This page uses "session" only for the
+conversation.
 
 ## Where sessions come from
 
@@ -21,16 +22,17 @@ Sessions come from two places:
 
 ## What the phone shows
 
-Your phone has one URL. Under it, each terminal workspace is a **space**, and each durable agent is a
-space with its own name. A space holds tabs, and a tab holds panes. A pane shows one session. A
+Your phone has one URL. Under it, a **group** holds spaces. A Herdr session is a group, and so is each
+durable agent, with its own name. On tmux, zellij and Rex an instance has one group, and the phone does
+not show it. A space holds tabs, and a tab holds panes. A pane shows one session. A
 durable agent appears in its own Durable agents section, with its name, its runtime and an Experimental badge,
 the count of its open conversations, and how many of them wait on you. The section moves above
 your spaces when a question waits.
 
-A terminal space draws exactly what it always drew. A durable agent space opens on its list of
+A terminal group draws exactly what it always drew. A durable agent opens on its list of
 conversations, and a control appears only when that durable agent says it can do it.
 
-The words are in [Terminology](terminology.md).
+The words are in [Terminology](terminology.md), and its [levels](terminology.md#the-levels) order them from crew to pane.
 
 ## Find a session
 
@@ -66,10 +68,81 @@ until one more tap. Every command is also a keyboard action, so you can give it 
 ([Keyboard shortcuts](keyboard-shortcuts.md#the-actions)). There is no setting for Actions: it is
 always on.
 
+## Show agents that start agents as a tree
+
+When one agent starts and directs others, the Tree order draws each session under the one that started it.
+
+```bash
+herdr pane report-metadata "$PANE" --source my-orchestrator \
+  --token collie_id=4f2a9c1e5b7d --token collie_parent=b81d07aa3c90 \
+  --token collie_role=worker
+```
+
+Whatever starts the agents, an orchestrating agent or a script, puts these Herdr pane tokens on each
+pane it opens. Collie only reads them. `--source` is any name of your own.
+
+| Token | What it holds |
+| --- | --- |
+| `collie_id` | This pane's node id: letters, digits, `-` and `_`, at most 64 characters |
+| `collie_parent` | The node id of the pane that started this one |
+| `collie_role` | A short word for what the pane does, such as `worker`, at most 24 characters |
+
+A value that breaks these rules is dropped, never repaired. A pane needs `collie_id` to be a parent,
+and `collie_parent` to be a child; a pane can carry both.
+
+### Pick ids that are unique across the crew
+
+Use the first 12 hex characters of the agent's own session id, which Herdr reports for the pane.
+
+```bash
+session=$(herdr pane get "$PANE" | jq -r '.result.pane.agent_session.value // empty')
+id=$(printf '%s' "$session" | tr -d '-' | cut -c1-12)
+```
+
+The session id is unique on every machine, so a parent on another machine of the crew is found by id
+alone, and no machine name goes in a token. The id also survives a restart that moves the pane: tag
+the pane again with the same id and the tree comes back.
+
+Tokens are display metadata, and a Herdr server restart can drop them. An orchestrator that keeps its
+own record of the tags can put them back after one.
+
+### Read the tree
+
+Tree appears in the Dashboard's order select and in the switcher only while a session sits in a tree.
+
+- **One list.** Each child is indented under the session that started it, with its role beside its
+  name. Sessions in no tree come after the trees.
+- **Orphans stay.** A child whose parent closed stays in the list, at the left.
+- **Pins stay.** A pinned session shows in Pinned and also in its place in the tree, so its children
+  keep their parent row.
+
+### Fold a branch
+
+Tap the chevron beside a session that started others to fold its branch. A folded session shows how
+many sessions inside wait on you, at any depth, and how many it hides. Opening it also opens the
+folded branches on the way to a session that waits. Folds are kept on this device. A new branch
+starts open, and a search shows every row.
+
+### Move through the tree from a session
+
+In an open session that sits in a tree, the tree button in the header lists its parent, the sessions
+either side of it, and the ones it started. A tap moves there.
+
+| Keys | Moves to |
+| --- | --- |
+| prefix, then `Shift` + `←` | The parent |
+| prefix, then `Shift` + `→` | The first child |
+| prefix, then `Shift` + `↑` / `↓` | The previous / next sibling |
+
+The prefix is `Ctrl+B` unless you changed it ([Keyboard shortcuts](keyboard-shortcuts.md)). The four
+moves are also rows of Actions, and you can give them other keys in `shortcuts.toml`.
+
+> **Note.** Only Herdr keeps pane tokens today, so the Tree order reads Herdr panes only.
+
 ## One machine, or several
 
-One Collie carries a terminal and durable agents together. A machine with Herdr and a durable agent needs no
-second Collie and no crew. Both appear under the same URL.
+One [instance](terminology.md#instance) carries a terminal and durable agents together. A machine with Herdr and a durable agent needs no
+second instance and no crew. Both appear under the same URL.
 
 Several machines need a crew. A crew puts every machine's Collie behind one lead and one URL
 ([Crews](crew.md)). A machine in the crew can carry its own terminal and its own durable agents.
@@ -77,14 +150,14 @@ Several machines need a crew. A crew puts every machine's Collie behind one lead
 ## List the sessions from a terminal
 
 `collie sessions` prints every agent session the running Collie sees, one row each. It reads this
-Collie's own snapshot and changes nothing.
+instance's own snapshot and changes nothing.
 
 ```text
 $ collie sessions
 MEMBER   MUX         SEAT         HARNESS                 STATE    SESSION  ACTIVE
-bluefin  herdr       collie (t1)  claude claude-opus-5-5  blocked  yes      3m
-bluefin  herdr       docs (t2)    codex gpt-9             working  yes      2h
-bluefin  durable     -            desk                    working  yes      1m
+lodge    herdr       collie (t1)  claude claude-opus-5-5  blocked  yes      3m
+lodge    herdr       docs (t2)    codex gpt-9             working  yes      2h
+lodge    durable     -            desk                    working  yes      1m
 lab      herdr-core  api (p9)     claude                  idle     yes      12m
 
 4 sessions: 1 blocked, 2 working, 1 idle

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { shownStatus } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import { LIST_ROW_CORNERS } from "@/components/ui/list-group";
+import { DraftMark } from "@/components/ui/draft-mark";
+import type { Scope } from "@/lib/scope";
 import { UnseenMark } from "@/components/ui/unseen-mark";
 import { Card } from "@/components/ui/card";
 import { ShellBadge, StatusBadge, StatusDot } from "@/components/status-badge";
@@ -27,6 +29,8 @@ import { PRESS_REACH_ROW } from "@/components/ui/tap-target";
 import { useOpeningShown } from "@/lib/pane-opening";
 import { cancelPress, clearPress, markPressHeld, redirectClick, releasePress, rememberPress } from "@/lib/press-memory";
 import { Icon } from "@/components/icons/icon";
+import { FoldSummary } from "@/components/ui/tree-row";
+import type { TreePlace } from "@/lib/pane-tree";
 
 interface AgentCardProps {
   agent: AgentView;
@@ -100,6 +104,18 @@ interface AgentCardProps {
    * in the same line box. Absent, with no query, the row is drawn exactly as it was.
    */
   match?: PaneMatch | undefined;
+  /**
+   * The row in the tree order (lib/pane-tree.ts): the role word its starter gave it, and, when its branch is
+   * folded, what the fold hides. The indent and the fold toggle sit around the row (`ui/tree-row.tsx`). Absent,
+   * outside the tree order, the row is drawn exactly as it was.
+   */
+  tree?: TreePlace | undefined;
+  /**
+   * The pane's own address (`paneScope`, lib/hosts.ts): the scope its composer saves a draft under, so the
+   * row can say "this pane holds an unsent draft" with the pencil (ui/draft-mark.tsx). Absent: the lead's
+   * primary session, which is every pane of a solo install.
+   */
+  draftScope?: Scope | undefined;
 }
 
 /** The row's text: line 1's name, and line 2's two runs. */
@@ -151,6 +167,8 @@ export function AgentCard({
   tint = false,
   stale = false,
   match,
+  tree,
+  draftScope,
 }: AgentCardProps) {
   useLocale();
   // The read for this row's pane is out and has taken longer than the glide waits (lib/pane-opening.ts).
@@ -405,6 +423,12 @@ export function AgentCard({
             {/* The program's small mark (a count, or a short word), 16px like the tile so line 1 holds
                 its height. Nothing without one. */}
             <PaneBadge pane={agent} className="shrink-0 self-center" />
+            {/* The role its starter gave the pane, in the same pill, only in the tree order. */}
+            {tree !== undefined && tree.role !== null && <PaneBadge pane={{ badge: { text: tree.role } }} className="shrink-0 self-center" />}
+            {tree?.fold !== undefined && <FoldSummary hidden={tree.fold.hidden} waiting={tree.fold.waiting} className="self-center" />}
+            {/* An unsent draft this device holds for the pane: the muted pencil, after the badge. Its slot is
+                reserved on a flat row, as the unseen mark's is. */}
+            <DraftMark scope={draftScope} paneId={agent.paneId} reserve={flat} />
             <UnseenMark on={unseen} reserve={flat} className="ml-2" />
             <PaneMeta
               host={agent.host}

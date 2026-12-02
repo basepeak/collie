@@ -23,11 +23,11 @@ import type { MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
 import { DIALOG_CONTRACT, dialogModelOf } from "../../web/src/lib/harness/dialog-contract.ts";
-import { commitKeysFor, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
+import { commitKeysFor, echoNames, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { rowText } from "../../web/src/lib/surface/frame.ts";
-import { askOfLift, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
+import { answerEchoOf, askOfLift, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import { ANOTHER_SEND, type ReadMark } from "../../web/src/lib/surface/send.ts";
 import { askOf, shortHash, type Ask, type Surface } from "../../web/src/lib/surface/surface.ts";
@@ -77,6 +77,9 @@ export const PARTIAL_ASK_READ = "The terminal says rows may be missing from the 
 export const FAILED_ASK_READ = "The screen could not be read, so Collie cannot see the dialog. Nothing was sent. Tap again.";
 
 export const UNCONFIRMED_COMMIT_DETAIL = "The keys were not confirmed in time and the dialog still shows. They may still arrive, so Collie did not send them again.";
+
+/** The detail of a commit after which the dialog did not show the tap's answer: it still shows, or it closed on another answer. */
+export const ANSWER_NOT_SHOWN_DETAIL = "The keys went out, but the dialog did not show it was answered.";
 
 /** The detail of a walk whose arrows were not confirmed in time and whose highlight did not reach the choice. */
 export const UNCONFIRMED_WALK_DETAIL = "The arrow keys were not confirmed in time and the highlight did not reach your choice, so Enter was not sent. Check the screen before you tap again.";
@@ -206,6 +209,8 @@ export interface AskPlan {
   readonly walk: readonly string[];
   readonly commit: readonly string[];
   readonly label: string;
+  /** The answer the harness echoes once the dialog closes on this option (`PromptOption.echo`), when its reader names one. */
+  readonly echo?: string;
 }
 
 /**
@@ -223,8 +228,9 @@ export function planFor(dialog: LiftedDialog, index: number): AskPlan | null {
       const option = m?.options[index];
       if (m === null || m === undefined || option === undefined || m.feedback?.focused === true) return null;
       const split = splitWalk(option.keys);
-      if (split === null) return { walk: [], commit: option.keys, label: option.label };
-      return { walk: split.walk, commit: commitKeysFor(m, index), label: option.label };
+      const echo = option.echo === undefined ? {} : { echo: option.echo };
+      if (split === null) return { walk: [], commit: option.keys, label: option.label, ...echo };
+      return { walk: split.walk, commit: commitKeysFor(m, index), label: option.label, ...echo };
     }
     case "wizard": {
       const m = dialogModelOf(block, "wizard");
@@ -265,7 +271,7 @@ export function planKeysFor(plan: AskPlan, navigation: NavigationKeys | null): A
     ["Escape", navigation.cancel],
   ]);
   const map = (keys: readonly string[]): string[] => keys.map((key) => named.get(key) ?? key);
-  return { walk: map(plan.walk), commit: map(plan.commit), label: plan.label };
+  return { ...plan, walk: map(plan.walk), commit: map(plan.commit) };
 }
 
 /** Whether two lifts are the same dialog, by the contract's identity (the pointer may have moved). */
@@ -355,6 +361,8 @@ interface AskSnap {
   /** The rows as text, for the hold's evidence line. Never stored. */
   readonly texts: readonly string[];
   readonly dialog: LiftedDialog | null;
+  /** The answer the newest closed dialog echoes at the tail (`answerEchoOf`); null when none is read. */
+  readonly echo: string | null;
   readonly surface: Surface;
 }
 
@@ -849,11 +857,27 @@ export class AskAnswerer {
     this.deps.book.holds?.keysCommitting(state.target.paneId);
     await this.keys(state, plan.commit, bound, "commit");
 
-    const after = await this.poll(state, "after", ASK_BOUNDS.after, (snap) => (snap.dialog === null || snap.dialog.hash !== bound.dialog!.hash ? "pass" : "wait"));
+    // The dialog closed or changed is the evidence. A harness that echoes the answer it took (the option
+    // carries `echo`) must echo the tap: the read goes on while the dialog is gone and the echo is not the
+    // tap's yet, because the harness may draw it a frame after the dialog leaves, and a frame may still
+    // show an earlier answer's echo at the tail. The bound's last read decides (below).
+    const after = await this.poll(state, "after", ASK_BOUNDS.after, (snap) => {
+      if (snap.dialog !== null) return snap.dialog.hash !== bound.dialog!.hash ? "pass" : "wait";
+      if (plan.echo === undefined) return "pass";
+      return snap.echo !== null && echoNames(snap.echo, plan.echo) ? "pass" : "wait";
+    });
     state.marks.after = after.snap;
     if (after.verdict === "pass") return;
+    const last = after.snap;
+    if (last !== null && last.dialog === null) {
+      // Only an option with an echo waits on a closed dialog. Its echo never showed: a layout the reader
+      // cannot read is no evidence against the tap, and the dialog closed stands, as with no echo. An echo
+      // of another answer, or of none, means the dialog closed on an answer that is not the tap.
+      if (last.echo === null) return;
+      throw new AskEnded("unknown", "no_evidence", { detail: ANSWER_NOT_SHOWN_DETAIL });
+    }
     if (state.unconfirmed.has("commit")) throw new AskEnded("unknown", "no_evidence", { detail: UNCONFIRMED_COMMIT_DETAIL });
-    throw new AskEnded("unknown", "no_evidence", { detail: "The keys went out, but the dialog did not show it was answered." });
+    throw new AskEnded("unknown", "no_evidence", { detail: ANSWER_NOT_SHOWN_DETAIL });
   }
 
   /**
@@ -958,7 +982,8 @@ export class AskAnswerer {
     const ask = this.publish(state, dialog);
     const idle = state.match?.profile.idle ?? null;
     const { surface } = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle);
-    return { revision: grid.value.revision, gateRevision, hash: shortHash(texts.join("\n")), texts, dialog, surface };
+    const echo = dialog === null ? answerEchoOf(rows, harness) : null;
+    return { revision: grid.value.revision, gateRevision, hash: shortHash(texts.join("\n")), texts, dialog, echo, surface };
   }
 
   /**

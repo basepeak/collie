@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
 
@@ -17,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, loadContext } from "./context.ts";
+import { collieVersion, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -29,6 +30,7 @@ import {
 } from "./hooks.ts";
 import { lifecycleDeps, updateDeps } from "./deps.ts";
 import { cmdDoctor, doctorDeps } from "./doctor.ts";
+import { cmdDoor, DOOR_USAGE } from "./door.ts";
 import { chooseDoctorInstanceHere } from "./doctor-instance.ts";
 import { cmdDocs, cmdSkill } from "./docs.ts";
 import {
@@ -121,6 +123,7 @@ import { realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
+import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
   askPanePlace,
@@ -134,10 +137,13 @@ import {
   cmdWalkySend,
   cmdWalkyStatus,
   cmdWalkyWho,
+  paneNotProvenShell,
+  type PanePlace,
   WALKY_SUBCOMMANDS,
   type WalkyDeps,
 } from "./walky.ts";
-import { apiHelp, cmdApi, declaredOperations, type ApiDeps } from "./api.ts";
+import { apiHelp, cmdApi } from "./api.ts";
+import { cmdMcp, MCP_USAGE } from "./mcp.ts";
 import { ASK_HELP, cmdAskCancel, cmdAskStatus, cmdWalkyAsk, cmdWalkyAsks, namesAnAsk } from "./ask.ts";
 import { type BeaconAsksDeps, runBeaconAsks, socketAsk } from "./beacon-asks.ts";
 import { ASKS_SUBCOMMANDS, ASKS_WHAT, cmdAsks, cmdHillClear, cmdHillOn, cmdHillState, cmdHillSwitch, cmdOldHill, type HillDeps } from "./hill.ts";
@@ -269,6 +275,29 @@ function pairingDeps(io: Io): PairingDeps {
 }
 
 /**
+ * The token verbs' seams (cli/token.ts): the context, the state folder made privately, the audit trail,
+ * and the pane check every verb asks: `paneNotProvenShell` over the bridge's placement of this pane.
+ */
+function tokenDeps(io: Io): TokenDeps {
+  const ctx = loadContext(io.err);
+  return {
+    ctx,
+    io,
+    // token.ts hands it `ctx.stateDir` only: the state folder, a private root.
+    mkdirPrivate: (path) => realFiles.mkdirp(path, 0o700),
+    appendAudit: (line) => appendFileSync(join(ctx.stateDir, "audit.log"), `${line}\n`, { mode: 0o600 }),
+    paneCheck: async () => {
+      let place: PanePlace = { kind: "unknown" };
+      const refuse = await paneNotProvenShell(ctx.env, async () => {
+        place = await askPanePlace(walkyDeps(io));
+        return place.kind;
+      });
+      return { refuse, place };
+    },
+  };
+}
+
+/**
  * The push verbs' seams: the resolved context and the output seam, nothing else. The subscription
  * store is read and written by `bridge/push.ts` — the CLI holds no second parser for it.
  */
@@ -351,9 +380,9 @@ function skillDeps(io: Io): SkillDeps {
  * question IS the consent (ADR 0029).
  */
 /** `walky`: the context and the filesystem (the socket checks), stdin for a body, and the socket itself. */
-function walkyDeps(io: Io): WalkyDeps {
+function walkyDeps(io: Io, ctx: CliContext = loadContext(io.err)): WalkyDeps {
   return {
-    ctx: loadContext(io.err),
+    ctx,
     files: realFiles,
     uid: process.getuid?.(),
     io,
@@ -362,11 +391,6 @@ function walkyDeps(io: Io): WalkyDeps {
     stdinIsTty: process.stdin.isTTY === true,
     ask: (path, line, ms) => askSocket(path, line, ms),
   };
-}
-
-/** `api` (M105): the state dir, the files that vouch for the socket, and the socket itself. */
-function apiDeps(io: Io): ApiDeps {
-  return { io };
 }
 
 /** `asks` and `walky ask` (M96, ADR 0179): walky's own deps, since asks speak over the walky socket. */
@@ -1001,6 +1025,24 @@ export const COMMANDS: readonly Command[] = [
     // Bare or misspelt lands here, and `cmdDevices` owns that message — as `cmdCrew` does.
     run: (args, s) => cmdDevices(pairingDeps(s.io), args),
   },
+  // ── Named client tokens (M109 spec 01, cli/token.ts) ───────────────────────
+  // Another program's way in: a name, a level and an expiry, in their own file the bridge re-reads per
+  // request. Every verb is a person's act and refuses in a pane the bridge does not prove a shell.
+  {
+    name: "token",
+    summary: `named client tokens for other programs (experimental): ${TOKEN_SUBCOMMANDS.join(", ")}`,
+    subcommands: [
+      { name: "mint", summary: "make a token: `token mint <name> --level see|read|send|control [--expires 30d|never] [--out <file>]`, or `--owner` for your own client; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
+      { name: "list", summary: "the client tokens: name, id, level, kind, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
+      { name: "revoke", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
+      { name: "off", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },
+      { name: "on", summary: "let client tokens work again", run: (args, s) => cmdToken(tokenDeps(s.io), "on", args) },
+    ],
+    run: (_args, s) => {
+      for (const line of TOKEN_USAGE) s.io.err(line);
+      return EXIT.USAGE;
+    },
+  },
   // ── Push subscriptions ─────────────────────────────────────────────────────
   // Next to `devices` because it answers the same shape of question — who is registered with this
   // bridge, and how do I drop one. `list` and `forget` need no VAPID: the store is a file.
@@ -1316,14 +1358,74 @@ export const COMMANDS: readonly Command[] = [
     subcommands: [],
     run: (args, s) => cmdOldHill({ io: s.io }, args),
   },
-  // ── The local API (M105 spec 03) ───────────────────────────────────────────
-  // EXPERIMENTAL. One verb, its help generated from the operation table. The local API answers a trick's
-  // own run (ADR 0155), so `collie api <operation>` prints one line and reads nothing in this release.
+  // ── The local door (ADR 0181) ──────────────────────────────────────────────
+  // EXPERIMENTAL, Linux only, off by default. The switch is a file the running bridge reads again within
+  // two seconds; `on` is refused in an agent's pane, as `pair` is.
+  {
+    name: "door",
+    summary: "experimental, Linux only: the local door, a socket through which a program that runs as you reaches this Collie with no pairing: on, off, status (--instance <name>)",
+    usage: () => [DOOR_USAGE],
+    // `--instance <name>` is read in `cmdDoor`, against this machine's instances, and the lane's own `.env`
+    // decides its state folder, as it does for `doctor`. The pane is asked as that lane (its sockets).
+    run: async (args, s) =>
+      cmdDoor(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+          panePlace: (ctx) => askPanePlace(walkyDeps(s.io, ctx)),
+        },
+        args,
+      ),
+  },
+  {
+    name: "_door-probe",
+    summary: "internal: the local door's self-check child, for the bridge",
+    internal: true,
+    run: async (args, s) => {
+      const { runDoorProbe } = await import("../bridge/door/probe.ts");
+      return runDoorProbe(args[0], s.io.out);
+    },
+  },
+  // ── The API over HTTP (M109 spec 02) ───────────────────────────────────────
+  // EXPERIMENTAL. One verb, a client of the HTTP port with a client token (`collie token mint`), its help
+  // generated from the rights table's client rows. It reads only. The trick socket's operations (ADR 0155)
+  // are a trick's own and unchanged. `--instance <name>` is resolved as `collie door` resolves it.
   {
     name: "api",
-    summary: "experimental: the operations of the local API a trick reads with t.api; it answers a trick's own run in this release",
-    usage: () => apiHelp(declaredOperations()),
-    run: (args, s) => cmdApi(apiDeps(s.io), args),
+    summary: "experimental: read sessions, screens, chat, receipts, config, machines and events over HTTP with a client token (COLLIE_API_TOKEN or --token-file; --instance <name>)",
+    usage: () => apiHelp(),
+    run: (args, s) =>
+      cmdApi(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+        },
+        args,
+      ),
+  },
+  // ── The MCP server (M109 spec 03) ──────────────────────────────────────────
+  // EXPERIMENTAL. The stdio face of `POST /api/mcp`: an MCP client starts it, it forwards each line to this
+  // machine's Collie with a client token, and stdout carries MCP messages only. It reads only, mints nothing,
+  // and runs in an agent's pane by design. `--print-config <client>` prints a client's config block.
+  {
+    name: "mcp",
+    summary: "experimental: the stdio MCP server for an agent's client, three read tools, with a client token (COLLIE_API_TOKEN or --token-file); --print-config claude|codex|opencode|gemini",
+    usage: () => [...MCP_USAGE],
+    run: (args, s) =>
+      cmdMcp(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+          lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
+        },
+        args,
+      ),
   },
   // ── Themes (M59 spec 05) ───────────────────────────────────────────────────
   // `theme check` runs the app's own theme parser and contrast report over files on disk, for a

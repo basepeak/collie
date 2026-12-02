@@ -8,9 +8,8 @@ If you built a durable agent with Pi Durable, with Vercel's durable-harness, or 
 the wire, Collie can show it on your phone. It gets approval prompts, history and a chat view without any UI code.
 
 A durable agent is one place a [session](sessions.md) can come from, and each of its conversations is one
-session. The words are in [Terminology](terminology.md). Collie holds no model key: a durable agent uses
-its own API key or a ChatGPT sign-in, and an Anthropic subscription may not be used through a
-third-party harness.
+session. The words are in [Terminology](terminology.md). Collie holds no model key and has no part in how
+a durable agent pays for its model: the agent signs in on its own, and that choice is yours.
 
 ## Quickstart
 
@@ -62,7 +61,7 @@ durable agent itself or from a process it started.
 On macOS, run it with Node. Bun there needs `callerCheck: "off"`, which this durable agent does not set.
 macOS has no `XDG_RUNTIME_DIR`, so set `COLLIE_DURABLE_SOCKET` to an absolute path first.
 
-In a second terminal, attach it to your Collie, then restart so Collie reads the new entry:
+In a second terminal, attach it to your instance, then restart so Collie reads the new entry:
 
 ```bash
 collie durable attach hello --socket /run/user/1000/hello/app.sock
@@ -171,7 +170,7 @@ packages your agent already uses.
    WORKFLOW_TARGET_WORLD=local WORKFLOW_LOCAL_DATA_DIR=.workflow-data node server.js
    ```
 
-6. Attach it to your Collie, then restart:
+6. Attach it to your instance, then restart:
 
    ```bash
    collie durable attach desk --url http://127.0.0.1:8080/collie --token-env COLLIE_TOKEN
@@ -430,7 +429,7 @@ it is set, `COLLIE_TOKEN_NEXT` ([ADR 0146](../.adr/0146-a-durable-agent-is-a-ses
 Set the new token as `COLLIE_TOKEN_NEXT` on the durable agent, re-run `attach` and restart Collie, then
 move the value to `COLLIE_TOKEN` and unset `COLLIE_TOKEN_NEXT`.
 
-## A durable agent alone in one Collie
+## A durable agent alone in one instance
 
 An instance with no terminal, such as a Windows host or a hosted durable agent, can drive one durable agent
 from its `.env`.

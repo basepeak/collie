@@ -22,6 +22,21 @@ export function readerBlocks(rows: StyledLine[], agent: string | undefined): Blo
   return buildBlocks(rows, { agent });
 }
 
+/**
+ * The answer the newest closed dialog echoes at the tail of the screen, by the agent's adapter
+ * (`HarnessAdapter.answerEcho`): `""` for an echo of no answer, null when the adapter reads none, has
+ * no reader, or throws.
+ */
+export function answerEchoOf(rows: StyledLine[], agent: string | undefined): string | null {
+  const read = adapterFor(agent)?.answerEcho;
+  if (read === undefined) return null;
+  try {
+    return read(rows);
+  } catch {
+    return null;
+  }
+}
+
 function options(labels: readonly string[]): AskOption[] {
   return labels.map((label, i) => ({ id: String(i + 1), label }));
 }
@@ -126,9 +141,12 @@ export function liftDialog(blocks: readonly Block[]): LiftedDialog | null {
   return null;
 }
 
-/** The ask of a lifted dialog under a given id: the options are its labels in order, ids from 1. */
+/** The ask of a lifted dialog under a given id: the options are its labels in order, ids from 1, and
+ *  `edge: "missing"` when the dialog has no region. */
 export function askOfLift(dialog: LiftedDialog, id: string): Ask {
-  return { id, kind: dialog.kind, options: options(dialog.labels), channel: "keys", hash: dialog.hash };
+  const ask: Ask = { id, kind: dialog.kind, options: options(dialog.labels), channel: "keys", hash: dialog.hash };
+  // No edge, no answer (the bridge's gate, ADR 0183): the ask says so before any tap, so the phone offers none.
+  return dialog.region === null ? { ...ask, edge: "missing" } : ask;
 }
 
 /**

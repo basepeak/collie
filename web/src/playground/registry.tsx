@@ -41,7 +41,7 @@ export interface SectionEntry {
  */
 export const ENTRIES: readonly SectionEntry[] = [
   {
-    def: { id: "dashboard", group: "Dashboard", title: "Dashboard", keywords: ["home", "herd", "AgentList", "tabs", "needs-you", "TabBar", "PaneStrip", "SpaceStrip", "TabStrip", "navigation", "update-band", "UpdateBanner", "UpdateRibbon", "footer", "build-stamp", "crew-link", "SessionSwitcher", "read-only", "write-gate", "worktree", "branch"] },
+    def: { id: "dashboard", group: "Dashboard", title: "Dashboard", keywords: ["home", "herd", "AgentList", "tabs", "needs-you", "TabBar", "PaneStrip", "SpaceStrip", "TabStrip", "navigation", "update-band", "UpdateBanner", "UpdateRibbon", "footer", "build-stamp", "crew-link", "SessionSwitcher", "read-only", "write-gate", "worktree", "branch", "tree", "orchestrator", "TreeIndent", "TreeRow", "fold"] },
     load: () => import("./sections/dashboard").then((m) => ({ default: m.DashboardSection })),
   },
   {
@@ -69,7 +69,7 @@ export const ENTRIES: readonly SectionEntry[] = [
     load: () => import("./sections/machines").then((m) => ({ default: m.MachinesSection })),
   },
   {
-    def: { id: "settings", group: "Settings", title: "Settings", keywords: ["LauncherHowSheet", "launcher", "CommandPicker", "FolderBrowse", "NotifyPrefsCard", "notifications", "theme", "ThemePickerControl", "ThemeBrowseSheet", "ThemePasteSheet", "ThemePreviewSheet", "codex", "consent", "speech", "voice", "SpeechCards", "prompts"] },
+    def: { id: "settings", group: "Settings", title: "Settings", keywords: ["LauncherHowSheet", "launcher", "CommandPicker", "FolderBrowse", "NotifyPrefsCard", "notifications", "theme", "ThemePickerControl", "ThemeBrowseSheet", "ThemePasteSheet", "ThemePreviewSheet", "speech", "voice", "SpeechCards", "prompts"] },
     load: () => import("./sections/settings").then((m) => ({ default: m.SettingsSection })),
   },
   {
@@ -157,7 +157,7 @@ export const ENTRIES: readonly SectionEntry[] = [
     load: () => import("./sections/pins").then((m) => ({ default: m.PinsSection })),
   },
   {
-    def: { id: "switcher", group: "Pane", title: "Session switcher", keywords: ["switch", "pane", "sheet", "ThreadSidebar", "sessions", "filter", "crew"] },
+    def: { id: "switcher", group: "Pane", title: "Session switcher", keywords: ["switch", "pane", "sheet", "ThreadSidebar", "sessions", "filter", "crew", "tree", "TreeNavSheet"] },
     load: () => import("./sections/switcher").then((m) => ({ default: m.SwitcherSection })),
   },
   {

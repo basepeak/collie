@@ -6,7 +6,8 @@ the default. This page covers pointing
 Collie at any of them, what each one can answer, and the beacons Collie uses to detect an agent in
 a pane. A durable agent with no screen is not a terminal, and [Durable agents](durable-agents.md) covers it.
 
-tmux, zellij and Rex call their own top-level group a session. Collie shows it as a space.
+Herdr, tmux, zellij and Rex use the word "session" for a grouping of their own. Collie calls a Herdr
+session a group, and a tmux, zellij or Rex session a space.
 
 ## Pointing Collie at a multiplexer
 
@@ -272,7 +273,7 @@ agent that Collie has no harness for shows as a shell.
 
 Collie shows each tuios session as a space, each workspace as a tab, and each window as a pane. A
 workspace shows as a tab while it holds a pane. A pane that runs on another machine is not shown.
-Point a Collie on that machine at its own tuios.
+Point an instance on that machine at its own tuios.
 
 The endpoint is the daemon's socket. Leave it empty to use the socket that `tuios` itself uses.
 Collie reads `XDG_RUNTIME_DIR` to find it, so make sure the service has that variable. Inside a
@@ -317,7 +318,8 @@ The core's machine list (`hc machine ls`) is a source of candidates for `collie 
 crew member may run the core with no Herdr TUI. See
 [Herdr machines and the crew](crew.md#herdr-machines-and-the-crew).
 
-The core can run several named sessions. Collie drives one of them. It dials the socket that `hc`
+The core can run several named sessions, and Collie calls each one a group. Collie drives one of them,
+so an instance has one group, and the phone does not show it. It dials the socket that `hc`
 would: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, else
 `/run/user/<uid>/herdr-core/<session>.sock` when that directory exists, else
 `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (macOS). The session is
@@ -411,13 +413,13 @@ herdr-app check ~/.config/herdr-app/mods/collie
 The panel shows whether the bridge runs, its version, mode, port and service, the phone URL and how
 many devices are paired. Its buttons run `collie start`, `stop`, `restart` and `push-test`. **Pair a
 phone** shows a single-use code and its QR code, and writes the code nowhere. On a machine with two
-Collies, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
+instances, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
 instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
 [mod's README](https://github.com/AltanS/collie/blob/main/herdr-app-mod/collie/README.md) lists every program it runs.
 
-### Two Collies on one machine
+### Two instances on one machine
 
-One Collie drives one multiplexer. To mirror the Herdr TUI and the Herdr core on one machine, run
+One instance drives one multiplexer. To mirror the Herdr TUI and the Herdr core on one machine, run
 two Collie instances and join them in one crew. Here the default instance drives the Herdr TUI and
 becomes the lead. A second instance, `hc`, drives the core.
 
@@ -471,14 +473,14 @@ becomes the lead. A second instance, `hc`, drives the core.
    ```
 
 In step 5, use the lead address that `invite` prints. The instance `hc` joins as `<hostname>-hc`,
-for example `bluefin-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
+for example `lodge-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
 Every verb for the second instance needs `COLLIE_INSTANCE=hc` in front of it. A hook reaches every
 running bridge on the machine, so one hook install serves both. `collie mux list` shows which
 instance drives which multiplexer.
 
 The phone draws the two instances as one machine, with a line for each instance. A pane's chip
-reads `<host> · <mux>`, for example `bluefin · herdr-core`. [A machine can run several
-Collies](crew.md#a-machine-can-run-several-collies) explains the machine card and its health, and
+reads `<host> · <mux>`, for example `lodge · herdr-core`. [A machine can run several
+instances](crew.md#a-machine-can-run-several-instances) explains the machine card and its health, and
 [Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host) has
 the service unit and the refusal rules.
 
@@ -491,7 +493,7 @@ collie mux list          # a table; add --json for a program
 One row for every multiplexer this build can drive, found or not. `PRESENT` says whether it is on
 this machine (`yes, not answering` is a socket that exists with nothing behind it). `DRIVEN BY`
 names the Collie instance and port that drives it, read from the running bridges without dialling
-them. `HINT` is the command that starts a Collie on a multiplexer that is here and that nobody
+them. `HINT` is the command that starts an instance on a multiplexer that is here and that nobody
 drives. The command only reads: it starts and writes nothing.
 
 ```text
@@ -585,22 +587,15 @@ Behavior details for Claude configuration changes:
   token count itself, `ctx 222k`, never a guessed percent; with Context and limits on Dots there is no
   context dot then. `collie update` does not change your settings; `collie doctor` says in its
   `statusline-claude` row when a statusLine could be wrapped and is not.
-- **The limits the agent reports show on their own.** Usually that is the 5-hour and 7-day windows, and a weekly window for one model when the plan has it. They need no hook and no statusLine. While a
-  Claude pane is open, the bridge reads your Claude login on this machine
-  (`~/.claude/.credentials.json`, or `$CLAUDE_CONFIG_DIR/.credentials.json`; the Keychain on a Mac
-  with no file) and asks `api.anthropic.com/api/oauth/usage`, the same call Claude Code's `/usage`
-  makes. It asks when the pane appears, after a turn ends and every five minutes, and never more
-  than once in five minutes per agent. It stores nothing of the login, never refreshes it and sends it nowhere else. It skips a
-  login file that others may read (anything looser than `0600`) and a login that has expired, and
-  Claude Code refreshes that one at its next call. An API-key, Bedrock or Vertex session has no
-  windows to show. Codex panes get theirs the same way, on the same schedule, from its own session
-  files with no login read. OpenCode Go and Grok are off until you name them, with
-  `COLLIE_ACCOUNT_WINDOWS=all` or a list (see [Usage windows](configure.md#usage-windows)).
-  `COLLIE_ACCOUNT_WINDOWS=0` (or `[bridge] account_windows = false`) turns all of it off, and
-  `collie doctor` says which in its `account-windows` row.
-- **The wrap is also the second road for the windows.** The limits the agent reports come from
-  what Claude Code hands the wrapper too. Take that road instead of the login read with
-  `COLLIE_ACCOUNT_WINDOWS=0`.
+- **The wrap is the one road for Claude's limits.** Usually that is the 5-hour and 7-day windows,
+  and a weekly window for one model when the plan has it. Claude Code hands them to the statusLine
+  (its `rate_limits`) for a Pro, Max or Ultra account, and the wrapper writes them down for the phone.
+  Without the wrap a Claude pane shows no limits. Collie never reads your Claude login and never asks
+  Anthropic for them. An API-key, Bedrock or Vertex session has no limits to show. Codex panes get
+  theirs from Codex's own session files, also with no login read. `COLLIE_ACCOUNT_WINDOWS=0` (or
+  `[bridge] account_windows = false`) stops the Codex read only; Claude's limits from the wrap are not
+  governed by it. `collie doctor` says both in its `account-windows` row
+  ([Usage windows](configure.md#usage-windows)).
 - **To change a wrapped statusLine, unwrap it first.** Run `collie hooks uninstall claude`, edit
   `statusLine.command`, then run `collie hooks install claude` again. The wrapped
   command names the collie binary by its path, so if that binary moves, the statusLine prints
@@ -643,6 +638,13 @@ exact specification.
 
 Without active beacons, tmux, zellij and Tern present panes as raw shells, and pane history is marked
 unavailable rather than returning empty content.
+
+On Herdr, a Claude pane's Chat and History follow the pane's own Claude process. Herdr names the
+conversation that last started in the pane, and a `claude -p` run started by the agent can start one
+there too. So on Linux, Collie also reads the file Claude Code keeps for the pane's own process,
+`~/.claude/sessions/<pid>.json` (or the same file under `CLAUDE_CONFIG_DIR`). It checks the process id
+and its start time first. When the file names another conversation, Collie shows that one. With no
+such file, Collie uses Herdr's answer.
 
 ### Two things that feel different on the phone
 
@@ -797,23 +799,29 @@ When Collie cannot send your message as it stands, the card and the notice under
 the answer after your tap. This works on
 every screen except four: a sign-in field (enter the code again there), a question or permission
 Collie read (answer it on its own card), a screen that changed since you looked, and a screen that
-shows a menu or a yes/no prompt. A screen that changed comes back with the rows as they are now; look
-at them and tap again. On a menu, use the keys to pick an option, because typed text could pick one.
+shows a menu or a yes/no prompt on an agent Collie has a profile for. A screen that changed comes back
+with the rows as they are now; look at them and tap again. On a menu, use the keys to pick an option,
+because typed text could pick one, or use Type to send keys with no check.
 
 Where Collie can still place and check your text, on a screen that takes the manual Send, your second
 tap sends it, Enter included: you tapped twice with the screen in view. If only a number on the screen
 changed since you looked, Collie types your text but presses no key, so you check it first. Where it cannot, on a box that
 is not free, a box that already holds a draft, a turn it cannot read or does not queue into, or a stale
-or torn read, Collie pastes your text into the box in one piece and presses no key at all. A menu on
-the screen stops both. The card
+or torn read, Collie pastes your text into the box in one piece and presses no key at all. On an agent
+Collie has a profile for, a menu on the screen stops both. The card
 then says your text is in the box, and offers the keys: check the screen, and press Enter there when
 it is right. When the box already held a draft, the card can say so: your text went in after it. A message of more than one line goes this way only on Herdr, which pastes it whole;
 elsewhere send it one line at a time. On a turn the agent queues into, it goes in as any send does. Collie never holds a
 message you typed this way, and one tap types it at most once. When the box already holds the same
 text, left there by an earlier send, Collie types nothing again: press Enter on the Keys pad.
 
-On an agent Collie has no profile for, no message goes into a screen that shows a menu or a yes/no
-prompt at its bottom, whether you sent it or Collie did; answer the menu with the keys. On Herdr and
+On an agent Collie has no profile for, Collie can only guess that the bottom of the screen shows a menu
+or a yes/no prompt, and the guess is sometimes wrong. There it refuses every message Collie sends by
+itself and your first send: answer the menu with the keys, or use Type. Only where the screen shows an
+agent's input box or footer can you look at it and tap **Send anyway**: Collie pastes your text and
+presses no key; press Enter on the Keys pad when the screen is right. On a plain program, also one that
+asks a yes/no question, or at a prompt that takes one key with no Enter, Send anyway is not offered,
+because a pasted character could pick an option there: use the Keys pad. On Herdr and
 the Herdr core, Collie also asks which program runs in the pane: a plain shell at its prompt takes every
 message, also with a numbered list or an answered `[Y/n]` above the prompt. On tmux, zellij, tuios and
 Tern Collie cannot ask, so it reads only the bottom of the screen: output above a shell prompt is no menu.

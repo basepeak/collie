@@ -45,6 +45,20 @@ export interface AgentView {
    * `isQuestion` (lib/triage.ts).
    */
   blockedBy?: "error";
+  /**
+   * What the program in the pane said about itself, its own OSC 7501 root record, cleaned by the bridge
+   * (bridge `AgentView.programStatus`): the Herdr core and Rex only, absent elsewhere and from an older
+   * machine. The program's words beside `status` and `blockedBy`, never instead of them. Nothing in the
+   * app reads it yet; a terminal client does.
+   */
+  programStatus?: {
+    state: "idle" | "working" | "done" | "blocked" | "error";
+    kind?: "permission" | "question" | "auth";
+    msg?: string;
+    progress?: number;
+    app?: string;
+    title?: string;
+  };
   cwd: string;
   focused: boolean;
   /**
@@ -151,6 +165,12 @@ export interface AgentView {
    * (lib/pane-marks.ts), and draw it only while the pane works or waits.
    */
   progress?: PaneProgress;
+  /**
+   * Where the pane sits in a tree of agents that start agents. Mirrors `AgentView.tree` in
+   * bridge/types.ts. Absent on a pane nobody placed in a tree, on an older bridge and on an older crew
+   * member. Read it through lib/pane-tree.ts, which drops a malformed one from a peer.
+   */
+  tree?: PaneTree;
   /**
    * A finished sentence the bridge composed about this pane, for the operator to read. Absent on
    * almost every pane, and on every bridge older than the version that introduced it.
@@ -2161,6 +2181,7 @@ export const MUX_CAPABILITIES = [
   "pushPaneEvents",
   // A durable program's own controls, declared from its `caps` (bridge/mux/capabilities.ts). Unlike
   // every capability above, an unanswered one reads ABSENT here: see `muxDeclared`.
+  "sendTurn",
   "steerTurn",
   "abortTurn",
   "starters",
@@ -2532,6 +2553,18 @@ export interface FolderBrowseResponse {
   truncated: boolean;
 }
 
+/**
+ * GET /api/folders/complete — the New page's folder completion while a person types (bridge/folder-browse.ts,
+ * `completeFolders`). The text after the field's last `/` is the fragment, the text before it the parent;
+ * `folders` are the parent's sub-folder NAMES that start with the fragment, then those that contain it,
+ * case-insensitive, at most 30. Names only: no size, no time, no file, nothing about what a folder holds.
+ * Every refusal, and a parent that does not exist, is this same shape with no folders.
+ */
+export interface FolderCompleteResponse {
+  folders: string[];
+  truncated: boolean;
+}
+
 export interface BridgeConfig {
   push: boolean;
   vapidPublicKey: string;
@@ -2696,11 +2729,7 @@ export type SttHostSwitchReason =
   | "env"
   | "terminal"
   | "unreadable"
-  | "not-ready"
-  | "codex-missing"
-  | "codex-signed-out"
-  | "codex-other-login"
-  | "codex-unknown";
+  | "not-ready";
 
 /** Whether one choice may be made from Settings, and if not, why. */
 export interface SttHostSwitch {
@@ -2709,8 +2738,8 @@ export interface SttHostSwitch {
   reason?: SttHostSwitchReason;
 }
 
-/** The three choices Settings offers for the host's speech provider. */
-export type SttHostChoice = "whistle" | "codex" | "off";
+/** The two choices Settings offers for the host's speech provider. */
+export type SttHostChoice = "whistle" | "off";
 
 /**
  * What the host's speech settings name, by name only. Never a path, an argument other than one model
@@ -2730,18 +2759,14 @@ export interface SttHostSetup {
  * Mirrors `SttHostStatus` in bridge/types.ts.
  */
 export interface SttHostStatus {
-  /** `whistle`, `codex`, `openai-compatible`, `local-cli`, or `none`. A name this app does not know is shown as is. */
+  /** `whistle`, `openai-compatible`, `local-cli`, or `none`. A name this app does not know, such as the `codex` an old host file may still name, is shown as is. */
   provider: string;
   available: boolean;
   /** The host's own words when it cannot serve a request. English: it comes from the host. */
   reason?: string;
-  /** For `codex` only: `honest`, or `codex-cli`, the fallback that wears the Codex CLI's headers. */
-  identity?: "honest" | "codex-cli";
   /** Where the provider is named: the host's `stt.json`, the host's environment, or nowhere. */
   configuredBy: "file" | "env" | "none";
   switchable: Record<SttHostChoice, SttHostSwitch>;
-  /** The `codex` binary whose sign-in would pay, named in the consent. Present when the host found one. */
-  codexBin?: string;
   /** The paired device that last changed the option from Settings, by its pairing label. Absent on an older host, or when it was last set elsewhere. */
   changedBy?: string;
   /** When that device changed it, an ISO 8601 time. Present exactly when `changedBy` is. */
@@ -2773,6 +2798,9 @@ export interface NotifyPrefs {
   /** No longer read for any decision: no ask and no card sends a notification (ADR 0179 addendum). The field stays, still
    *  parsed and written back by the bridge, so a notify-prefs file round-trips between this build and an older one. */
   decisions: boolean;
+  /** A needs-you push says what the agent waits on, in its own words, masked (ADR 0186). Default on. The
+   *  bridge's `push_words = false` turns the words off whatever this says. Absent from an older bridge. */
+  words?: boolean;
 }
 
 /**
@@ -2903,6 +2931,13 @@ export type WorktreeCreateResponse =
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
 /** A small mark next to a pane's title: a count, or a short word. Mirrors `PaneBadge` in bridge/types.ts. */
 export type PaneBadge = { count: number } | { text: string };
+
+/** A pane's place in a tree of agents: its node id, its starter's node id, a role word. Mirrors `PaneTree` in bridge/types.ts. */
+export type PaneTree = {
+  id?: string;
+  parent?: string;
+  role?: string;
+};
 
 /** How far a working pane is: up to 12 steps, or a percent. Mirrors `PaneProgress` in bridge/types.ts. */
 export type PaneProgress =

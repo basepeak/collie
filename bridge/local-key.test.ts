@@ -75,6 +75,7 @@ const KEPT_PANE: JsonObject = {
   workspaceLabel: kept("workspaceLabel"),
   workspaceNumber: 3,
   lastActiveAt: 1_800_000_000_000,
+  programStatus: { state: "error", msg: kept("programStatus.msg"), progress: 40, app: kept("programStatus.app") },
 };
 
 function world(): JsonObject {
@@ -218,7 +219,7 @@ describe("the leak test: nothing planted reaches the local key", () => {
     const said = answers.flatMap((a) => stringsOf(a)).filter((s) => s.startsWith("KEPT-"));
     expect([...new Set(said)].toSorted()).toEqual(
       [
-        "agent", "crew.name", "crew.reason", "host", "lastRunAt", "model", "paneId", "path", "restartCommand", "runsOn.lead", "server.id", "server.mux", "server.name",
+        "agent", "crew.name", "crew.reason", "host", "lastRunAt", "model", "paneId", "path", "programStatus.app", "programStatus.msg", "restartCommand", "runsOn.lead", "server.id", "server.mux", "server.name",
         "session", "session.host", "session.mux", "session.name", "trick.error", "trick.id", "workspaceLabel",
       ].map(kept).toSorted(),
     );
@@ -246,20 +247,20 @@ describe("the leak test: nothing planted reaches the local key", () => {
     const src = readFileSync(join(import.meta.dir, "server.ts"), "utf8");
     const snap = src.indexOf('if (pathname === "/api/snapshot")');
     const snapBody = src.slice(snap, src.indexOf("\n      }\n", snap));
-    expect(snapBody).toContain("if (isLocalRequest(req, pairingGate)) {");
+    expect(snapBody).toContain("if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {");
     expect(snapBody).toContain("localSnapshotView(");
     // The view is built from the body the phone would get, after the crew merge and the title mask.
     expect(snapBody.indexOf("localSnapshotView(")).toBeGreaterThan(snapBody.indexOf("maskSnapshotTitles(merged)"));
     const tricks = src.indexOf('if (pathname === "/api/tricks" && req.method === "GET")');
     const tricksBody = src.slice(tricks, src.indexOf("\n      }\n", tricks));
-    expect(tricksBody).toContain("if (forCli) return json(localTricksView(");
+    expect(tricksBody).toContain("if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(");
     const check = src.indexOf('if (pathname === "/api/update/check" && req.method === "GET")');
     const checkBody = src.slice(check, src.indexOf("\n      }\n", check));
     expect(checkBody).toContain("localUpdateCheckView(");
     const config = src.indexOf('if (pathname === "/api/config") {');
     const configBody = src.slice(config, src.indexOf("\n      }\n", config));
     // The view comes after both 404s (unknown session, unknown host), so `collie durable list` still tells them apart.
-    expect(configBody).toContain("if (isLocalRequest(req, pairingGate)) return json(localConfigView(),");
+    expect(configBody).toContain("if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) return json(localConfigView(),");
     expect(configBody.indexOf("localConfigView(")).toBeGreaterThan(configBody.indexOf('apiError("host.unknown"'));
     expect(configBody.indexOf("localConfigView(")).toBeGreaterThan(configBody.indexOf('apiError("session.unknown"'));
   });

@@ -1,5 +1,9 @@
 import { readRefusals, refusalLine, refusalsPath } from "../bridge/walky/refusals.ts";
+import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
+import { doorStatusLine, doorSwitchPath, readDoorState, readDoorSwitch } from "../bridge/door/switch.ts";
+import { doorLocked } from "./door.ts";
 
 import { BEACON_HOOKS } from "./beacon.ts";
 import {
@@ -69,7 +73,7 @@ import { shortcutsFinding } from "./shortcuts-finding.ts";
 import { aboutCrew, bad, ok, skipped, warn, type DoctorStatus, type Finding } from "./finding.ts";
 import { statusLineState } from "./statusline.ts";
 import { parseAccountWindowsSetting } from "../bridge/account-windows-setting.ts";
-import { accountWindowsDoctorLine, grokAuthPath, hasOpencodeGoEntry, opencodeAuthPath } from "../bridge/account-windows.ts";
+import { accountWindowsDoctorLine } from "../bridge/account-windows.ts";
 import { muxFinding, muxSettings, pathLinkFinding, tailscaleFindings, type MuxSettings } from "./setup-findings.ts";
 import { cacheFindings } from "./cache-findings.ts";
 import { surfaceFindings } from "./surface-findings.ts";
@@ -111,7 +115,7 @@ import {
 } from "./crew.ts";
 import { fingerprintRoot, handMadeDoors, mountName, parseRecord, parseServeStatus, rootAvailability } from "./serve.ts";
 import type { Exec, Files } from "./sys.ts";
-import { whistleModelFindings, type WhistleSeams } from "./stt-whistle.ts";
+import { removedProviderFindings, whistleModelFindings, type WhistleSeams } from "./stt-whistle.ts";
 import { tricksFindings } from "./trick-findings.ts";
 import { BUILD_MARKER, currentVersionDir, listVersions, platformId, readBuildMarker } from "./update.ts";
 import { settingsHold } from "./hold-entry.ts";
@@ -274,7 +278,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
   // This bridge's own `/api/snapshot`, read ONCE and handed to the two sections that ask for it: the
   // history section reads the panes off it, and `restart-pending` reads the bridge's own verdict on
   // whether it is still running the collie on disk (issue #238). One request, two readers.
-  const ownRead = once(() => ownSnapshot(deps));
+  // A crew member is not read over HTTP (its listener takes the lead's mutual TLS only), so on one the
+  // read is not made and both readers say so in place of "the bridge did not answer".
+  const ownRead = once((): Promise<SnapshotRead> => (mode === "peer" ? Promise.resolve({ kind: "member" }) : ownSnapshot(deps)));
   const harnessRows = deps.harnesses === undefined ? [] : await harnessFindings(deps.harnesses);
   const local: Finding[] = [
     identity(deps),
@@ -322,6 +328,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     ...askReminderHook(deps, hookEntries),
     await beacons(deps, hookEntries.length > 0),
     skillWalkyTalky(deps),
+    // The local door (ADR 0181): on, off, or on but closed and why. No row before anyone switched it or a
+    // bridge of this build ran.
+    ...localDoor(deps),
     ...skillOldMorph(deps),
     ...walkyRefusals(deps),
     accountWindowsFinding(deps),
@@ -334,6 +343,8 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     // The Whistle model (ADR 0096): one finding when the model, or the host engine that needs it, is
     // on this host, and none otherwise. A host that never heard of Whistle reads exactly as before.
     ...(await whistleModelFindings(deps)),
+    // Speech settings that still name the removed `codex` provider (ADR 0192): one row, and none otherwise.
+    ...removedProviderFindings(deps),
     // Collie tricks (M94): one `tricks` row with each trick's state, last error and the runner's PATH, and
     // none when there is no tricks folder, so a host that never made a trick reads exactly as before.
     ...(await tricksFindings(deps)),
@@ -1334,6 +1345,8 @@ function ownAnswerSentence(read: SnapshotRead): string {
       return `the bridge refused this check's own read of \`/api/snapshot\` (${String(read.status)})`;
     case "silent":
       return "the bridge did not answer `/api/snapshot`";
+    case "member":
+      return "this check does not read `/api/snapshot` on a crew member";
     case "body":
       return "the bridge's `/api/snapshot` carries no restart verdict";
   }
@@ -2032,6 +2045,26 @@ function skillWalkyTalky(deps: DoctorDeps): Finding {
   return ok(check, `current in ${installed.map((r) => r.file.target.harness).join(", ")}${left}`);
 }
 
+/** `local-door`: what `collie door status` says, as a row. */
+function localDoor(deps: DoctorDeps): Finding[] {
+  const check = "local-door";
+  const switched = readDoorSwitch(deps.ctx.stateDir);
+  const state = readDoorState(deps.ctx.stateDir);
+  if (state === null && !existsSync(doorSwitchPath(deps.ctx.stateDir))) return [];
+  let bridgeAlive = false;
+  if (state !== null) {
+    try {
+      process.kill(state.pid, 0);
+      bridgeAlive = true;
+    } catch (err) {
+      bridgeAlive = err instanceof Error && "code" in err && err.code === "EPERM";
+    }
+  }
+  const line = doorStatusLine({ locked: doorLocked(deps.ctx.env), switched, state, bridgeAlive });
+  if (line.startsWith("on, but closed")) return [warn(check, line, "see the bridge log's `[door]` lines; `collie door on` tries again, `collie door off` turns it off")];
+  return [ok(check, line)];
+}
+
 /**
  * `skill-old-morph` — the Morph skill an earlier build installed (review 9 R8). It tells an agent to obey a
  * prompt that starts `[morph `, a head this build never sends and refuses on every door. This build's
@@ -2113,23 +2146,14 @@ function bridgeTelemetryAnswer(text: string): { on: boolean; decidedBy: Telemetr
 }
 
 /**
- * `account-windows` — whether the bridge reads the operator's own harness logins to ask the vendors for
- * the 5-hour and 7-day windows (ADR 0118), what each harness reads and where it asks. Never a warning:
- * off is a choice, and on reads nothing until a pane of the harness exists. OpenCode and Grok are off
- * unless named (or `all`), unverified until one real login has proven their shape. The line names files and
- * hosts, never anything in a file. It looks at OpenCode's auth store for an `opencode-go` entry and at
- * Grok's login file for existence, so the line can say which of them has a login.
+ * `account-windows` — which harnesses show their account windows, and what each reads (ADR 0191):
+ * Claude what Claude Code states to the wrapped statusLine, Codex its own session files. Neither reads
+ * a login. Never a warning: off is a choice. A removed or unknown id in the setting is named.
  */
-export function accountWindowsFinding(deps: Pick<DoctorDeps, "ctx" | "host" | "files">): Finding {
+export function accountWindowsFinding(deps: Pick<DoctorDeps, "ctx">): Finding {
   const { env, home } = deps.ctx;
   const setting = parseAccountWindowsSetting(env["COLLIE_ACCOUNT_WINDOWS"]);
-  // A file of an off harness is not looked at, not even to say whether it has a login.
-  const store = setting.harnesses.includes("opencode") ? deps.files.read(opencodeAuthPath(env, home)) : null;
-  const facts = {
-    opencodeGoKey: store !== null && hasOpencodeGoEntry(store),
-    grokLogin: setting.harnesses.includes("grok") && deps.files.exists(grokAuthPath(env, home)),
-  };
-  return ok("account-windows", accountWindowsDoctorLine(setting, env, home, deps.host.platform, facts));
+  return ok("account-windows", accountWindowsDoctorLine(setting, env, home));
 }
 
 /**

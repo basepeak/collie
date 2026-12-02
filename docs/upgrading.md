@@ -333,7 +333,7 @@ mv pack-runtime.json crew-runtime.json
 
 Then rename two key names inside `crew-trust.json`: the block `"pack"` becomes `"crew"`, and every
 `"packId"` inside it becomes `"crewId"`. Nothing else in the three files changes. A file left under
-the old name costs no data, it only costs the crew: that collie comes up solo until the rename.
+the old name costs no data, it only costs the crew: that instance comes up solo until the rename.
 
 #### Verify
 
@@ -737,6 +737,19 @@ herdr plugin install AltanS/collie --yes
 herdr plugin action invoke restart --plugin herdr.collie
 ```
 
+## Usage limits without a login
+
+Collie no longer reads any agent's login to show the usage limits beside the model
+([Usage windows](configure.md#usage-windows)). What changes on upgrade day:
+
+- Claude's limits come from the statusLine Collie wraps. If you have a statusLine, run
+  `collie hooks install claude` once so it is wrapped. With no statusLine, Claude shows no limits.
+- Codex's limits do not change: they still come from Codex's own session files.
+- OpenCode Go and Grok show no limits any more. `opencode` or `grok` in `COLLIE_ACCOUNT_WINDOWS` is
+  ignored, and the bridge log and `collie doctor` say so. Remove them from the list.
+- `COLLIE_ACCOUNT_WINDOWS` now governs only the Codex read. Claude's limits from the wrapped
+  statusLine show whatever it says, `0` included.
+
 ## From the Hill to Asks
 
 The Hill is now Asks. An update from a release that has the Hill needs a few steps, and the old
@@ -803,7 +816,7 @@ nothing needs doing on upgrade day. What you will notice:
   key ([Stop a turn](configure.md#stop-a-turn)). Clear empties the input box, and Restore types the
   text back for two minutes ([Clear the box](configure.md#clear-the-box)). Hold Send to steer a
   running turn on pi, Codex and OMP ([Steer or queue](multiplexers.md#steer-or-queue)).
-- **A theme that sets `pane-active` is version 3.** A Collie older than 1.24.0 refuses that file with
+- **A theme that sets `pane-active` is version 3.** A build older than 1.24.0 refuses that file with
   a message that names the version. The other themes keep their version
   ([Versions](themes.md#versions)).
 - **A wide screen shows a sidebar.** From 600px wide and 480px tall, the pane screen shows several

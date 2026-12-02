@@ -78,6 +78,8 @@ const NEUTRAL = new Set([
   "claude--v2323-rc-on-idle-notice--w100.txt",
   "claude--v2323-rc-on-idle-usage--w100.txt",
   "claude--v2323-rc-on-running--w100.txt",
+  // A draft taller than the box (2.1.331): the `↑ 5 more` edge over the draft's last rows, composer chrome.
+  "claude--v2331-draft-scrolled-up--w59.txt",
   // The /model picker DISMISSED: the input box is back, so this is an ordinary idle screen. It is the
   // negative control for the generic menu grammar — its statusline is `·`-separated like a key-hint
   // footer, and the input-box gate is the only thing that keeps it raw.
@@ -414,13 +416,13 @@ describe("the walk-pair table", () => {
   });
 });
 
-// ADR 0151 rule 3: the named exceptions are a CLOSED list of seven. A new exception changes the list,
+// ADR 0151 rule 3: the named exceptions are a CLOSED list of eight. A new exception changes the list,
 // this test and ADR 0151 in one commit, and cannot ship unnamed.
 describe("the unprinted key exceptions (ADR 0151 rule 3)", () => {
   const REPO = join(import.meta.dirname, "..", "..", "..", "..");
 
-  it("pins the unprinted key list at seven entries, letters a to g, in order", () => {
-    expect(UNPRINTED_KEY_EXCEPTIONS.map((e) => e.letter)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
+  it("pins the unprinted key list at eight entries, letters a to h, in order", () => {
+    expect(UNPRINTED_KEY_EXCEPTIONS.map((e) => e.letter)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
   });
 
   it("gives every unprinted key exception a dialog, a step, keys and files that exist", () => {

@@ -1455,6 +1455,11 @@
    "version": "2.1.323",
    "state": "popup"
   },
+  "claude--v2331-draft-scrolled-up--w59.txt": {
+   "harness": "claude",
+   "version": "2.1.331",
+   "state": "draft"
+  },
   "claude--wizard-multiselect-checked.txt": {
    "harness": "claude",
    "version": "unversioned",
@@ -2355,7 +2360,17 @@
    "version": "0.162",
    "state": "dialog"
   },
+  "codex--v0162-picker-model-moved.txt": {
+   "harness": "codex",
+   "version": "0.162",
+   "state": "dialog"
+  },
   "codex--v0162-picker-permissions.txt": {
+   "harness": "codex",
+   "version": "0.162",
+   "state": "dialog"
+  },
+  "codex--v0162-picker-permissions-moved.txt": {
    "harness": "codex",
    "version": "0.162",
    "state": "dialog"
@@ -2574,6 +2589,41 @@
    "harness": "codex",
    "version": "0.167.0",
    "state": "running"
+  },
+  "codex--v0172-picker-effort.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-effort-moved.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-end.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-scrolled.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-top.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-unnumbered.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-permissions.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
   },
   "codex--working.txt": {
    "harness": "codex",
@@ -5450,6 +5500,131 @@
    "version": "unversioned",
    "state": "draft"
   },
+  "omp--v19-0-0-ask-answered--w80.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "idle"
+  },
+  "omp--v19-0-0-ask-multi--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-recommended--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review--w80.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review-empty--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review-third--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single--w80.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single-moved--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single-third--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-multi--w89.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-multi-composer--w89.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "running"
+  },
+  "omp--v19-1-1-ask-single--w89.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-answered--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "running"
+  },
+  "omp--v19-1-1-ask-default--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-default-moved--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-nodefault--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-nodefault-answered--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "running"
+  },
+  "omp--v19-1-1-ask-nodefault-moved--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-review--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-review-up--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-2-0-ask-multi--w89.txt": {
+   "harness": "omp",
+   "version": "19.2.0",
+   "state": "dialog"
+  },
+  "omp--v19-2-0-ask-multi-composer--w89.txt": {
+   "harness": "omp",
+   "version": "19.2.0",
+   "state": "running"
+  },
+  "omp--v19-2-0-ask-single--w89.txt": {
+   "harness": "omp",
+   "version": "19.2.0",
+   "state": "dialog"
+  },
   "omp--v18-6-slash-model-list--w120.txt": {
    "harness": "omp",
    "version": "18.6.1",
@@ -6606,6 +6781,61 @@
    "state": "dialog"
   },
   "pi--v150-gentle-review-consent-rail-tall--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-choice--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-choice-cut--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-confirm--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-no-dialog--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "other"
+  },
+  "pi--v150-gentle-rail-review-consent--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-choice-moved--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-confirm-moved--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-review-consent-moved--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-norail-choice--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-norail-confirm--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-norail-review-consent--w198.txt": {
    "harness": "pi",
    "version": "1.5.0",
    "state": "dialog"

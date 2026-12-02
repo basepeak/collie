@@ -39,6 +39,7 @@ import {
 } from "@/components/pref-cards";
 import { ProjectPicturesControl } from "@/components/project-pictures-control";
 import { PushControl, usePushAvailability } from "@/components/push-control";
+import { ScrollClosesKeyboardControl } from "@/components/scroll-closes-keyboard-control";
 import { SentSuggestionsControl } from "@/components/sent-suggestions-control";
 import { SettingSlot } from "@/components/setting-slot";
 import { SettingsPage } from "@/components/settings-page";
@@ -236,6 +237,9 @@ export function SettingsKeysRoute() {
         <SettingSlot ids={["keys.enterSends"]}>
           <EnterSendsControl />
         </SettingSlot>
+        <SettingSlot ids={["keys.scrollClosesKeyboard"]}>
+          <ScrollClosesKeyboardControl />
+        </SettingSlot>
         <SettingSlot ids={["keys.sentSuggestions"]}>
           <SentSuggestionsControl />
         </SettingSlot>
@@ -302,8 +306,8 @@ export function SettingsNotificationsRoute() {
       {push && (
         <>
           <Group page="notifications" id="when" hint={t("settings.group.notifications.whenHint")}>
-            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.newVersion"]}>
-              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "updates"], watched: false }} />
+            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.pushWords", "notifications.newVersion"]}>
+              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "words", "updates"], watched: false }} />
             </SettingSlot>
           </Group>
           <Group page="notifications" id="cache">
@@ -373,7 +377,7 @@ export function SettingsVoiceHostRoute() {
   const scope = useScope();
   return (
     <SettingsPage title="settings.voice.hostPage.title" parent={settingsSectionPath("voice", scope)}>
-      <SettingSlot ids={["voice.host.uses", "voice.host.useOnHost", "voice.host.useChatgpt", "voice.host.useWhistle", "voice.host.changeForAll"]}>
+      <SettingSlot ids={["voice.host.uses", "voice.host.useOnHost", "voice.host.useWhistle", "voice.host.changeForAll"]}>
         <SpeechControl page="host" />
       </SettingSlot>
     </SettingsPage>

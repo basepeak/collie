@@ -61,7 +61,8 @@ const DELIVERIES: readonly NonNullable<HillReceipt["delivery"]>[] = ["typed", "h
 const ANSWER_DELIVERIES: readonly NonNullable<HillDecision["answer"]>["delivery"][] = ["typed", "held", "unknown", "none"];
 /** The most pixels one side of an image may have: a picture past it is left out, as one past the bytes cap is. */
 const HILL_MEDIA_PX_MAX = 8192;
-const FROM_KINDS: readonly HillDecision["from"]["kind"][] = ["agent", "trick", "collie"];
+// `client` (M109 spec 04, build 2): a program's ask. An older phone build drops a decision of a kind it does not list.
+const FROM_KINDS: readonly HillDecision["from"]["kind"][] = ["agent", "trick", "collie", "client"];
 
 /** A string field, or null when the field is null or absent. `undefined` when it is there and is not a string. */
 function nullableString(value: JsonValue | undefined): string | null | undefined {
@@ -155,6 +156,9 @@ export function readAsk(value: JsonValue | undefined): HillAsk | undefined {
   const mark = o.mark === undefined ? askMarkOrDefault(undefined, confirmedAt) : (oneOf(HILL_ASK_MARKS, o.mark) ?? "unchecked");
   const ask: HillAsk = { words, files, root, mark };
   if (confirmedAt !== undefined) ask.confirmedAt = confirmedAt;
+  // The session that asked ended and the pane stays (.adr/0180): a time the bridge set, or no mark at all.
+  const rawEnded = asJsonNumber(o.endedAt);
+  if (rawEnded !== undefined && Number.isSafeInteger(rawEnded) && rawEnded > 0) ask.endedAt = rawEnded;
   return ask;
 }
 

@@ -80,7 +80,7 @@ describe("the Next up card", () => {
     board(LEAD_ASKS, picked);
     const card = document.querySelector<HTMLElement>('[data-slot="asks-next"]')!;
     expect(card).toHaveAttribute("data-kind", "send");
-    expect(card.querySelector('[data-slot="asks-next-question"]')).toHaveTextContent("3 of 3 answered");
+    expect(card.querySelector('[data-slot="asks-next-question"]')).toHaveTextContent("3 of 3 picked");
     await userEvent.click(within(card).getByRole("button", { name: "Send 3" }));
     expect(onOpen).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: /Send to/u })).toBeInTheDocument();
@@ -109,10 +109,10 @@ describe("the sessions of the board", () => {
     expect(cards[0]).toHaveClass("bg-card");
   });
 
-  it("says the section line with the open and answered counts", () => {
+  it("says the section line with the open and picked counts", () => {
     board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]));
     expect(document.querySelector('[data-slot="asks-section"]')).toHaveTextContent("All open asks, by cache time left");
-    expect(document.querySelector('[data-slot="asks-section-count"]')).toHaveTextContent("3 open · 1 answered");
+    expect(document.querySelector('[data-slot="asks-section-count"]')).toHaveTextContent("3 open · 1 picked");
   });
 
   it("keeps the mark's slot for a session with no status here, and names no state", () => {
@@ -151,10 +151,10 @@ describe("the sessions of the board", () => {
     expect(onOpen).toHaveBeenLastCalledWith("ak_3");
   });
 
-  it("ends a row with Answered and the option, Next, or a chevron", () => {
+  it("ends a row with Picked and the option, Next, or a chevron", () => {
     board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]));
     expect(row("ak_1")).toHaveAttribute("data-state", "answered");
-    expect(row("ak_1")).toHaveTextContent("Answered: Keep both routes");
+    expect(row("ak_1")).toHaveTextContent("Picked: Keep both routes");
     expect(row("ak_3")).toHaveAttribute("data-state", "next");
     expect(row("ak_3")).toHaveTextContent("Next");
     expect(row("ak_2").querySelector("svg")).not.toBeNull();
@@ -167,9 +167,64 @@ describe("the sessions of the board", () => {
     view.unmount();
     board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]));
     const foot = document.querySelector('[data-slot="asks-session-foot"]')!;
-    expect(foot).toHaveTextContent("1 of 3 answered · 1 not checked");
+    expect(foot).toHaveTextContent("1 of 3 picked · 1 not checked");
     await userEvent.click(foot.querySelector("button")!);
     expect(screen.getByRole("dialog", { name: /Send to/u })).toBeInTheDocument();
+  });
+
+  it("mutes an ended ask and turns the session's Send off; the marked answer stays", async () => {
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 }), askDecision({ id: "ak_f", title: "And this?", address: askAddress("w1:p1"), at: HILL_T0 + 1 })];
+    const send = idleSend();
+    board(ended, new Map([["ak_e", { intent: "keep", text: "a note" }]]), { send });
+    expect(row("ak_e")).toHaveAttribute("data-state", "ended");
+    expect(row("ak_e").querySelector(".font-content")).toHaveClass("text-muted-foreground");
+    expect(row("ak_f")).not.toHaveAttribute("data-state", "ended");
+    const button = document.querySelector<HTMLButtonElement>('[data-slot="asks-session-send"]')!;
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(send.send).not.toHaveBeenCalled();
+  });
+
+  it("says the ended sentence in the foot of an ended session, beside the Send that stays off", () => {
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 })];
+    board(ended, new Map([["ak_e", { intent: "keep", text: "" }]]));
+    const foot = document.querySelector('[data-slot="asks-session-foot"]')!;
+    expect(foot.querySelector('[data-slot="asks-session-count"]')).toHaveTextContent("Session ended. Resume it to answer.");
+    expect(foot.querySelector('[data-slot="asks-session-count"]')).toHaveClass("text-muted-foreground");
+    expect(foot).not.toHaveTextContent("picked");
+    expect(foot.querySelector("button")).toBeDisabled();
+  });
+
+  it("shows a held pick on an ended ask as the neutral Picked chip", () => {
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 })];
+    board(ended, new Map([["ak_e", { intent: "keep", text: "" }]]));
+    const chip = row("ak_e").querySelector<HTMLElement>('[data-slot="asks-row-picked"]')!;
+    expect(chip).toHaveTextContent("Picked: Keep both routes");
+    expect(chip).toHaveAttribute("data-tone", "neutral");
+    expect(chip.className).not.toMatch(/status-done/u);
+  });
+
+  it("shows a held pick on a live ask as the green Picked chip, with the count in picked", () => {
+    board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]));
+    const chip = row("ak_1").querySelector<HTMLElement>('[data-slot="asks-row-picked"]')!;
+    expect(chip).toHaveTextContent("Picked: Keep both routes");
+    expect(chip).not.toHaveTextContent("Answered");
+    expect(chip).toHaveAttribute("data-tone", "ok");
+    expect(chip.className).toMatch(/status-done/u);
+    expect(document.querySelector('[data-slot="asks-session-count"]')).toHaveTextContent("1 of 3 picked · 1 not checked");
+  });
+
+  it("turns the Picked chip green again when the session is resumed", () => {
+    const drafts = new Map([["ak_e", { intent: "keep", text: "" }]]);
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 })];
+    const { view } = board(ended, drafts);
+    expect(row("ak_e")).toHaveTextContent("Picked: Keep both routes");
+    view.unmount();
+    board([askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0 })], drafts);
+    expect(row("ak_e")).toHaveTextContent("Picked: Keep both routes");
+    expect(row("ak_e").querySelector('[data-slot="asks-row-picked"]')).toHaveAttribute("data-tone", "ok");
+    expect(document.querySelector('[data-slot="asks-session-count"]')).toHaveTextContent("1 of 1 picked");
   });
 
   it("sends the session's marks from the sheet the ask screen uses, and closes it after", async () => {

@@ -9,7 +9,7 @@ import { Button, FOCUS_RING_INSET, HOVER_FILL } from "@/components/ui/button";
 import type { AsksSend } from "@/hooks/use-asks-send";
 import { useLocale } from "@/hooks/use-locale";
 import { answerLabel, markedAnswer, recommendedOption, reviewOf, sessionFacts, type AskDecision, type AskSession, type SessionFacts } from "@/lib/hill/asks";
-import { boardCountWords, cacheClockOf, isUnchecked, nextUpLine, sectionCountWords, sessionClock } from "@/lib/hill/asks-board";
+import { cacheClockOf, isEnded, isUnchecked, nextUpHeading, nextUpLine, pickChipOf, sectionCountWords, sessionClock, sessionEnded, sessionFootWords } from "@/lib/hill/asks-board";
 import { NO_DRAFT, type AskDraft } from "@/lib/hill/asks-drafts";
 import { nextUpOf, openAskCount, type NextUp } from "@/lib/hill/asks-next";
 import { t } from "@/lib/i18n";
@@ -27,7 +27,7 @@ import { livePaneAt, type WalkyLivePanes } from "@/lib/walky-names";
 //     status mark, name, place and state words, its cache clock, one row for each question, and only when answers
 //     are marked a foot with the count and that session's Send. A cold session has no fill and muted questions.
 //
-// COLOUR IS STATE ONLY: the mark is the Dashboard's, the clock is `--status-info`, a marked answer is `Badge ok`, the
+// COLOUR IS STATE ONLY: the mark is the Dashboard's, the clock is `--status-info`, a held pick is `Badge ok` (`Badge value`, neutral, while its session ended), the
 // agent's suggestion is the warm star. The row numbers are plain muted numbers in a fixed slot, never a box: they
 // count within a card and are not keys. The page's one key is the action `answer_next_ask` (the prefix and `a`): the
 // button names it with `shortcutTarget`, so its cap shows while the prefix waits and the box never changes.
@@ -53,12 +53,13 @@ function placeLine(facts: SessionFacts): string {
   return [facts.line, facts.stateWord].filter((part): part is string => part !== null && part !== "").join(" · ");
 }
 
-/** What a row says at its right end: the badge of a marked answer, "Next", or the chevron. */
-function RowEnd({ answer, next }: { answer: string | null; next: boolean }) {
+/** What a row says at its right end: the chip of a held pick (green, or neutral while the session ended), "Next", or the chevron. */
+function RowEnd({ ask, answer, next }: { ask: AskDecision; answer: string | null; next: boolean }) {
   if (answer !== null) {
+    const chip = pickChipOf(ask, answer);
     return (
-      <Badge variant="ok" data-slot="asks-row-answered" className="max-w-[45%]">
-        <span className="truncate">{t("asks.board.rowAnsweredWith", { option: answer })}</span>
+      <Badge variant={chip.tone === "ok" ? "ok" : "value"} data-slot="asks-row-picked" data-tone={chip.tone} className="max-w-[45%]">
+        <span className="truncate">{chip.words}</span>
       </Badge>
     );
   }
@@ -74,6 +75,8 @@ function RowEnd({ answer, next }: { answer: string | null; next: boolean }) {
 
 function AskRow({ ask, number, answer, next, onOpen }: { ask: AskDecision; number: number; answer: string | null; next: boolean; onOpen: (id: string) => void }) {
   const unchecked = isUnchecked(ask);
+  // The session that asked ended (.adr/0180): muted as an unchecked row is, until the session is resumed.
+  const ended = isEnded(ask);
   const answered = answer !== null;
   return (
     <li>
@@ -81,15 +84,15 @@ function AskRow({ ask, number, answer, next, onOpen }: { ask: AskDecision; numbe
         type="button"
         data-slot="asks-row"
         data-id={ask.id}
-        data-state={answered ? "answered" : unchecked ? "unchecked" : next ? "next" : "open"}
+        data-state={ended ? "ended" : answered ? "answered" : unchecked ? "unchecked" : next ? "next" : "open"}
         onClick={() => onOpen(ask.id)}
         className={cn("flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left", FOCUS_RING_INSET, HOVER_FILL)}
       >
         <span data-slot="asks-row-number" className={cn("w-5 shrink-0 text-center text-xs tabular-nums", next ? "font-semibold text-foreground" : "text-muted-foreground")}>
           {number}
         </span>
-        <span className={cn("font-content line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug", (answered || unchecked) && "text-muted-foreground")}>{questionLine(ask)}</span>
-        <RowEnd answer={answer} next={next} />
+        <span className={cn("font-content line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug", (answered || unchecked || ended) && "text-muted-foreground")}>{questionLine(ask)}</span>
+        <RowEnd ask={ask} answer={answer} next={next} />
       </button>
     </li>
   );
@@ -145,9 +148,9 @@ export function SessionCard({
       {answered > 0 && (
         <div data-slot="asks-session-foot" className="flex min-h-12 items-center justify-between gap-3 border-t border-border px-4 py-2">
           <span data-slot="asks-session-count" className="min-w-0 text-[13px] text-muted-foreground tabular-nums">
-            {boardCountWords(session.asks.length, answered, unchecked)}
+            {sessionFootWords(session.asks, answered, unchecked)}
           </span>
-          <Button type="button" variant="outline" size="sm" data-slot="asks-session-send" className="shrink-0" onClick={() => onSend(session.key)}>
+          <Button type="button" variant="outline" size="sm" data-slot="asks-session-send" className="shrink-0" disabled={sessionEnded(session.asks)} onClick={() => onSend(session.key)}>
             {t("asks.send.action", { count: answered })}
           </Button>
         </div>
@@ -163,7 +166,7 @@ export function NextUpCard({ next, sessionCount, live, now, onOpen, onSend }: { 
   const pane = livePaneAt(next.session.key, live);
   const line = nextUpLine(sessionCount, sessionClock(pane, now));
   const suggested = next.kind === "ask" ? recommendedOption(next.ask) : undefined;
-  const heading = next.kind === "ask" ? next.ask.title : t("asks.send.progress", { answered: next.answered, total: next.total });
+  const heading = nextUpHeading(next);
   return (
     <section data-slot="asks-next" data-kind={next.kind} aria-labelledby="asks-next-heading" className="flex min-w-0 flex-col rounded-md border border-rule bg-card p-4">
       <div className="flex items-center justify-between gap-3">
@@ -190,6 +193,7 @@ export function NextUpCard({ next, sessionCount, live, now, onOpen, onSend }: { 
           data-slot="asks-answer-next"
           {...shortcutTarget("answer_next_ask")}
           className="h-11 px-5"
+          disabled={next.kind === "send" && sessionEnded(next.session.asks)}
           onClick={() => (next.kind === "ask" ? onOpen(next.ask.id) : onSend(next.session.key))}
         >
           {next.kind === "ask" ? t("asks.board.answer") : t("asks.send.action", { count: next.answered })}
@@ -237,6 +241,8 @@ export function AsksBoard({
   const open = openAskCount(sessions);
   const answered = sessions.reduce((sum, session) => sum + session.asks.filter((ask) => markedAnswer(ask, drafts.get(ask.id) ?? NO_DRAFT) !== null).length, 0);
   const sendSession = sessions.find((session) => session.key === sending);
+  const agentSessions = sessions.filter((session) => !session.program);
+  const programSessions = sessions.filter((session) => session.program);
   const review = sendSession === undefined ? null : reviewOf(sendSession.asks, drafts);
 
   // A shortcut asked for a session's Send: open it when the session still holds a mark. The request waits while the deck is
@@ -270,15 +276,29 @@ export function AsksBoard({
         </span>
       </div>
       <div className="flex flex-col gap-3">
-        {sessions.map((session) => (
+        {agentSessions.map((session) => (
           <SessionCard key={session.key} session={session} live={live} now={now} drafts={drafts} nextId={next?.kind === "ask" ? next.ask.id : null} onOpen={onOpen} onSend={setSending} />
         ))}
       </div>
+      {/* A program's asks (M109 spec 04, build 2): their own group after the sessions', the same section line and card. */}
+      {programSessions.length > 0 && (
+        <>
+          <div data-slot="asks-section" data-group="programs" className="mt-7 mb-2 flex items-baseline justify-between gap-3 text-xs leading-4 font-medium text-muted-foreground">
+            <span>{t("asks.program.section")}</span>
+          </div>
+          <div className="flex flex-col gap-3">
+            {programSessions.map((session) => (
+              <SessionCard key={session.key} session={session} live={live} now={now} drafts={drafts} nextId={next?.kind === "ask" ? next.ask.id : null} onOpen={onOpen} onSend={setSending} />
+            ))}
+          </div>
+        </>
+      )}
       {sendSession !== undefined && review !== null && (
         <AskSendSheet
           open
           onClose={close}
           name={sessionFacts(sendSession, live).name}
+          program={sendSession.program}
           review={review}
           clock={sessionClock(livePaneAt(sendSession.key, live), now)}
           state={send.state}

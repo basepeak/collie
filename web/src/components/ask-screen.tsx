@@ -13,9 +13,9 @@ import { BandMain } from "@/components/ui/strip-host";
 import type { AsksSend } from "@/hooks/use-asks-send";
 import { useLocale } from "@/hooks/use-locale";
 import { useWidthClass } from "@/hooks/use-width-class";
-import { markedAnswer, optionCost, recommendedOption, type AskDecision, type AsksReview, type SessionFacts } from "@/lib/hill/asks";
+import { isProgramAsk, markedAnswer, optionCost, recommendedOption, type AskDecision, type AsksReview, type SessionFacts } from "@/lib/hill/asks";
 import type { AskDraft } from "@/lib/hill/asks-drafts";
-import { contextFacts, contextSummary, headerLine, markWords, sendLineWords, type SessionClock } from "@/lib/hill/asks-board";
+import { askMarkLine, contextFacts, contextSummary, headerLine, isEnded, sendLineWords, type SessionClock } from "@/lib/hill/asks-board";
 import { askKeyAction, isTypingTarget } from "@/lib/hill/asks-keys";
 import { HILL_MORE_CONTEXT, HILL_OWN_ANSWER } from "@/lib/hill/wire";
 import { t } from "@/lib/i18n";
@@ -59,7 +59,7 @@ export function cardsOf(ask: AskDecision): CardSpec[] {
     if (spec.recommended && ask.recommends !== null && ask.recommends.why !== "") spec.why = ask.recommends.why;
     return spec;
   });
-  return [...options, { kind: "own", intent: HILL_OWN_ANSWER, number: options.length + 1, title: t("asks.own.title"), line: t("asks.own.line"), recommended: false }];
+  return [...options, { kind: "own", intent: HILL_OWN_ANSWER, number: options.length + 1, title: t("asks.own.title"), line: t(isProgramAsk(ask) ? "asks.own.line.program" : "asks.own.line"), recommended: false }];
 }
 
 /** The header: Back up one level, the session, when it asked and what its cache is, and the place in the deck. */
@@ -121,8 +121,10 @@ export interface AskScreenProps {
   draft: AskDraft;
   /** The review of the SESSION's marks: what Send would send. */
   review: AsksReview;
-  /** How many open asks the session holds ("2 of 4 answered"). */
+  /** How many open asks the session holds ("2 of 4 picked"). */
   sessionOpen: number;
+  /** The session holds an ask whose session ended (.adr/0180): its Send is off until it is resumed. */
+  sessionEnded?: boolean;
   /** What the last Send said about this ask (it closed first, it was refused), or null. */
   note: string | null;
   send: AsksSend;
@@ -149,18 +151,20 @@ function stateOf(spec: CardSpec, ask: AskDecision, draft: AskDraft): CardState {
   return answer.text === null ? { answered: true } : { answered: true, note: answer.text };
 }
 
-export function AskScreen({ ask, facts, clock, now, place, previous, next, draft, review, sessionOpen, note, send, onBack, onMove, onContext, onDraft }: AskScreenProps) {
+export function AskScreen({ ask, facts, clock, now, place, previous, next, draft, review, sessionOpen, sessionEnded = false, note, send, onBack, onMove, onContext, onDraft }: AskScreenProps) {
   useLocale();
   const wide = useWidthClass() === "expanded";
   const [pick, setPick] = useState<AskPick | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const cards = cardsOf(ask);
   const answer = markedAnswer(ask, draft);
-  const mark = ask.ask.mark;
+  const mark = isEnded(ask) ? "ended" : ask.ask.mark;
   const summary = contextSummary(contextFacts(ask));
   const recommended = recommendedOption(ask);
   const sheetUp = pick !== null || sendOpen;
-  const line = sendLineWords(review.count, sessionOpen);
+  // With the session ended, the send line keeps its words and offers no Send (.adr/0180).
+  const counted = sendLineWords(review.count, sessionOpen);
+  const line = sessionEnded ? { ...counted, action: null } : counted;
 
   // The keys. Heard on the window, and only while no sheet is up and no field has the focus.
   const keys = useRef({ cards, previous, next, sheetUp });
@@ -230,7 +234,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
   return (
     <div data-slot="ask-screen" data-id={ask.id} className="mx-auto flex min-h-0 w-full max-w-screen-sm flex-1 flex-col">
       <AskHeader
-        name={facts.name}
+        name={facts.program ? t("asks.program.caption", { name: facts.name }) : facts.name}
         line={headerLine(ask.at, clock, now)}
         place={place === null ? null : t("asks.position", { index: place.index, count: place.count })}
         backLabel={t("asks.back")}
@@ -241,7 +245,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
           {ask.title}
         </h2>
         <p data-slot="ask-mark" data-mark={mark} className="text-xs text-muted-foreground">
-          {markWords(mark, ask)}
+          {askMarkLine(ask)}
         </p>
         {ask.summary !== "" && (
           <p data-slot="ask-situation" className="font-content text-[15px] leading-relaxed text-foreground">
@@ -272,6 +276,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
                 why={spec.why}
                 recommended={spec.recommended}
                 answered={state.answered}
+                ended={isEnded(ask)}
                 note={state.note}
                 text={state.text}
                 line={spec.line}
@@ -326,6 +331,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
           send.reset();
         }}
         name={facts.name}
+        program={facts.program}
         review={review}
         clock={clock}
         state={send.state}

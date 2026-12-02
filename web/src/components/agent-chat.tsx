@@ -147,9 +147,11 @@ import { locateReply } from "@/lib/latest-reply";
 import { askOlderRows, canGrowRequestedLines, getRequestedLines, growRequestedLines } from "@/lib/loaders";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
+import { landingAfterPaneClose, landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
 import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
-import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
+import { durableChromeDrawn } from "@/lib/durable-chrome";
+import { paneSessionLog, useMuxCapability, useMuxDeclared } from "@/lib/mux-capability";
 import { paneInRepo } from "@/lib/branch-off";
 import { paneSpace, repoNameOf } from "@/lib/spaces";
 import { useOptionalRootData } from "@/lib/route-data";
@@ -162,10 +164,15 @@ import { pickTabPane } from "@/lib/tab-pane-memory";
 import { zoomPillShown } from "@/lib/zoom-pill";
 import { CrossfadeText } from "@/components/ui/crossfade-text";
 import { paneRowKey, paneScope, paneSpaceKey } from "@/lib/hosts";
+import { groupPanesByWorkspace } from "@/lib/pane-groups";
+import { foldedAncestors, herdHasTree, treeLayout, treeRelatives } from "@/lib/pane-tree";
+import { currentFolds, unfoldBranches } from "@/lib/tree-fold";
+import { hasRelatives, TreeNavSheet } from "@/components/tree-nav";
 import { isLead, paneScopeKey } from "@/lib/scope";
 import { useAccounts } from "@/lib/accounts";
 import { openReport, signalTrouble, unreadDialogReport } from "@/lib/report/store";
 import { unreadDialogScreen } from "@/lib/report/screen";
+import { unreadDialogOutline } from "@/lib/report/outline";
 import { answerRouteFor, cardsOnOlderMember, holdAnswerRouteFor, textRouteFor } from "@/lib/send-path";
 import { useSessionCard, wearsExperimental } from "@/lib/session-cards";
 import { pinMatcher, usePins } from "@/lib/pins";
@@ -290,7 +297,7 @@ function foldLabelKey(tabCount: number, paneCount: number): MessageKey {
 
 // At most one drawer/sheet is open at a time; null = none. (The composer's own Keys/Quick/Agent
 // sheets are separate and live inside <Composer>.)
-type Drawer = "switcher" | "paneMenu" | "paneSettings" | "messages" | "display" | null;
+type Drawer = "switcher" | "paneMenu" | "paneSettings" | "messages" | "display" | "tree" | null;
 
 // The detail view mirrors a terminal pane, NOT a chat thread. The pane's output comes from the
 // route loader (`text`); polling revalidates it. Replies/keys are confirmed via the header status
@@ -467,6 +474,16 @@ export function AgentChat({
   // Every pane of the herd, for the pane menu's Pin to top row on both doors (lib/pins.ts reads it to
   // tell a live pin from a dormant one), and this device's pins, for the switcher's Pinned section.
   const herd = useMemo(() => [...agents, ...shellPanes], [agents, shellPanes]);
+  // THE PANE'S PLACE IN THE TREE (lib/pane-tree.ts): laid out over the herd in the dashboard's place order, the
+  // same layout the tree order draws, so a move here lands on the row the list shows next to this one. Null
+  // while no pane of the herd sits in a tree, which keeps the header's tree button and the keys away.
+  const treeHere = useMemo(() => {
+    if (agent === undefined || !herdHasTree(herd)) return null;
+    const place = groupPanesByWorkspace(agents, shellPanes, { order: "fixed", tabs, servers }).flatMap((g) => g.panes);
+    const layout = treeLayout(place);
+    const relatives = treeRelatives(layout, agent);
+    return hasRelatives(relatives) ? { layout, relatives } : null;
+  }, [agent, agents, shellPanes, herd, tabs, servers]);
   const pins = usePins();
   // This device may not type into agents: the backend rejects every write, so the composer drops to
   // read-only (and shows a banner). The mirror still polls (reading is fine). Either write gate puts
@@ -840,7 +857,6 @@ export function AgentChat({
     },
     [setPaneNavReading],
   );
-  useReadingReleasesKeyboard(readingArea);
   // ── COMPOSING MODE — read ONCE, here, for the whole pane ──────────────────────
   // The soft keyboard takes roughly 45% of a phone. What is left has to hold the header, the tab
   // strip, the agent's statusline, the grab handle, the status band, the controls row and the draft
@@ -911,6 +927,22 @@ export function AgentChat({
   // badge its row wears in the Spaces list. A terminal session's header is untouched.
   const experimental = wearsExperimental(useSessionCard(scope));
   const gridless = !paneGrid.capable;
+  // A program's own caps decide what its bottom block holds (lib/durable-chrome.ts). Each is read as ABSENT
+  // until the bridge says `true`, so a program that takes no text from here has no text box.
+  const programSend = useMuxDeclared("sendTurn", scope);
+  const programStop = useMuxDeclared("abortTurn", scope);
+  const programActionsDeclared = useMuxDeclared("programActions", scope);
+  const programStarters = useMuxDeclared("starters", scope);
+  const durableChrome = durableChromeDrawn({
+    send: programSend,
+    asks: (agent?.asks?.length ?? 0) > 0,
+    actions: programActionsDeclared && (agent?.actions?.length ?? 0) > 0,
+    stop: programStop,
+    starters: programStarters,
+  });
+  // The block under the conversation is drawn for every pane with a screen, and for a program's pane only
+  // while it has a control to hold.
+  const chromeDrawn = !gridless || durableChrome;
   // If the reply box ends up below the screen, the phone sends its heights to the bridge, once, with no content
   // (lib/composer-offscreen.ts). Draws nothing and changes nothing on screen.
   useComposerOffscreenWatch({ zen, keyboardOpen: composing, paneKind: gridless ? "screenless" : isShell ? "shell" : "agent" });
@@ -972,6 +1004,8 @@ export function AgentChat({
   // Fold state for the "Switch pane" sheet's two long tails, shared with the dashboard so one
   // "hide the long tail" preference means the same thing in both places.
   const dash = useDashPrefs();
+  // The per-device switch for the scroll release above (Settings, Appearance).
+  useReadingReleasesKeyboard(readingArea, dash.prefs.scrollClosesKeyboard);
   // The theme on screen: its `zoom` word is the fallback for the Zoom pill (lib/zoom-pill.ts).
   const activeTheme = useActiveTheme();
   // Where the belt's Files button goes. The root of Files is the workspace's folder (ADR 0083), and a
@@ -1135,7 +1169,8 @@ export function AgentChat({
   // or question keeps its own card (hard stop 6a). It stays while the pane is unread, whatever its rows or revision
   // do, and goes when a read LATER than the one it opened on is one Collie can read, or the pane changes (the M102
   // review 2, H). A later read only: the phone's own read may be a moment old when the refusal comes back.
-  const [unreadOpenedOn, setUnreadOpenedOn] = useState<{ readonly paneId: string; readonly revision: number } | null>(null);
+  // `past`: whether the refusal that opened it is one an override can go past (overridePasses); false hides Send anyway.
+  const [unreadOpenedOn, setUnreadOpenedOn] = useState<{ readonly paneId: string; readonly revision: number; readonly past: boolean } | null>(null);
   const composerRevisionRef = useRef(composerSurface.revision);
   composerRevisionRef.current = composerSurface.revision;
   useEffect(() => {
@@ -1144,6 +1179,7 @@ export function AgentChat({
     if (ended) setUnreadOpenedOn(null);
   }, [unreadOpenedOn, paneId, composerSurface]);
   const unreadFallback = unreadOpenedOn !== null && unreadOpenedOn.paneId === paneId && !hasDialogCard(blocks) ? screenLines : null;
+  const unreadPast = unreadOpenedOn === null || unreadOpenedOn.paneId !== paneId || unreadOpenedOn.past;
   const unreadOnScreen = blocks.find((b) => b.kind === "unread-dialog");
   // The unread STATE the composer's Keys drawer follows: a word, never the rows (the M102 review 2, I).
   const unreadState = unreadOnScreen !== undefined || unreadFallback !== null ? "unread" : null;
@@ -1173,6 +1209,11 @@ export function AgentChat({
   const [answerExit, setAnswerExit] = useState<{ readonly pane: string; readonly key: string; readonly why: AnswerExitWhy; readonly n: number } | null>(null);
   const exitCount = useRef(0);
   const composerAsk = askOf(composerSurface.modal);
+  // A dialog with no top edge (a dialog taller than the screen): the bridge marks its ask and refuses
+  // every answer to it, so the card offers no option and the person answers with the keys. Only over a
+  // permission or question card the mirror lifted; the key is the dialog's own words, so the Keys pad
+  // opens once for it and stays as the person left it while it is up.
+  const noEdgeKey = composerAsk?.edge === "missing" && blocks.some((b) => b.kind === "prompt-select") ? cardExitKey(blocks) : null;
   const exitKeysNow = useMemo(() => {
     const keys = new Set<string>();
     const card = cardExitKey(blocks);
@@ -1406,8 +1447,8 @@ export function AgentChat({
   // `t()` and keys the memo so the sentence follows a language change.
   const questionNotes = useMemo(() => {
     void localeRevision;
-    return waitingQuestionNote(chatFeed.window.entries, blocks);
-  }, [chatFeed.window.entries, blocks, localeRevision]);
+    return waitingQuestionNote(chatFeed.window.entries, blocks, composerSurface.modal === "unreadable");
+  }, [chatFeed.window.entries, blocks, composerSurface.modal, localeRevision]);
   // THE HANDOVER OWNS THE SWAP WHILE A SHELL BECOMES AN AGENT (hooks/use-handover.ts). The bloom
   // and the body swap are one sequence: the swap is held while the layer covers, applies at its
   // rest, and the reveal follows the rest with nothing else to wait for, because the gate above
@@ -2416,6 +2457,13 @@ export function AgentChat({
     nav.side(panePath(pane.paneId, paneScope(scope ?? {}, pane, servers)));
   }
 
+  // A move through the tree: open the folded branches that hide the pane, so the tree order shows where you
+  // went, then go there sideways like any other switch.
+  function moveInTree(pane: AgentView) {
+    if (treeHere !== null) unfoldBranches(foldedAncestors(treeHere.layout, pane, currentFolds()));
+    switchToPane(pane);
+  }
+
   // Jump to another tab in this space by opening one of its panes (the in-pane tab bar).
   function goToTab(tabId: string) {
     if (!agent || tabId === agent.tabId) return;
@@ -2439,6 +2487,10 @@ export function AgentChat({
   // empty tab with no pane to land on (goToTab silently no-ops for one), and the empty tab must not
   // strand the close. onBack() (Home) is the last resort, only when no tab in the space resolves to
   // an open pane at all.
+  // The strips as the last snapshot that still held this pane showed them: the close may reach us after
+  // the snapshot dropped the pane or its tab, and the neighbour is the one the person saw.
+  const closeOrderFor = useCloseOrder(agent, { tabs, agents, shellPanes });
+
   function closeCurrentTab(tabId: string) {
     // ── IT SAYS SO, AND THE ORBIT TURNS WITH IT ─────────────────────────────────
     // `closeTab` is classified `"echo"` in lib/ack-manifest.ts — the tab leaving the strip IS the
@@ -2458,13 +2510,21 @@ export function AgentChat({
     // the same thing routes/detail.tsx relies on when a pane closes under you.
     setStatus(t("space.tab.closed"), "info");
     if (!agent) return onBack();
-    const wsTabs = tabs.filter((tab) => tab.workspaceId === agent.workspaceId);
-    const closedIndex = wsTabs.findIndex((tab) => tab.tabId === tabId);
-    const candidates = [...wsTabs.slice(closedIndex + 1), ...wsTabs.slice(0, closedIndex).toReversed()];
-    for (const candidate of candidates) {
-      const target = [...agents, ...shellPanes].find((p) => p.tabId === candidate.tabId);
-      if (target) return switchTo(target.paneId);
-    }
+    const target = landingAfterTabClose(agent, tabId, { tabs, agents, shellPanes }, closeOrderFor(agent));
+    if (target) return switchTo(target.paneId);
+    onBack();
+  }
+
+  // Closing the pane you are IN lands on a neighbouring pane of the SAME tab, in the pane strip's own
+  // order (lib/close-neighbour.ts: the next pane, the previous when it was last, then on in both
+  // directions), and when the tab has no other pane, which closes the tab with it, on the tab rule
+  // above. Home (onBack) only when the space has nothing left to land on. `switchTo` is a sideways
+  // replace (routes/detail.tsx `onSelect`), so the closed pane never stays in history as a back target.
+  // No status line: no pane-closed string exists, and the new pane on screen is the outcome.
+  function closeCurrentPane() {
+    if (!agent) return onBack();
+    const target = landingAfterPaneClose(agent, { tabs, agents, shellPanes }, closeOrderFor(agent));
+    if (target) return switchTo(target.paneId);
     onBack();
   }
 
@@ -2540,6 +2600,13 @@ export function AgentChat({
         }
       : undefined,
   );
+  // The tree moves (lib/shortcuts/actions.ts `tree_*`): a handler only where this pane has that relative, so the
+  // key does nothing and Actions does not list the row elsewhere.
+  const treeMove = (to: AgentView | null | undefined) => (to === null || to === undefined ? undefined : () => moveInTree(to));
+  useShortcutHandler("tree_parent", treeMove(treeHere?.relatives.parent));
+  useShortcutHandler("tree_first_child", treeMove(treeHere?.relatives.children[0]));
+  useShortcutHandler("tree_previous", treeMove(treeHere?.relatives.previous));
+  useShortcutHandler("tree_next", treeMove(treeHere?.relatives.next));
   useShortcutHandler("pin_pane", agent !== undefined && !gridless ? () => togglePanePin({ pane: agent, pinned: pinMatcher(pins)(agent), herd }) : undefined);
   useShortcutHandler(
     "rename_pane",
@@ -2715,6 +2782,17 @@ export function AgentChat({
           // region and this is the right cluster; the two never share an edge and never had to.
           rightLead={
             <div className="flex items-stretch gap-2 pr-3">
+              {/* The second Action of the budget above: the tree, only on a pane that has a relative to move to. */}
+              {agent && treeHere !== null && (
+                <button
+                  type="button"
+                  onClick={() => setDrawer("tree")}
+                  aria-label={t("treeNav.open")}
+                  className="grid w-11 min-h-11 shrink-0 place-items-center self-stretch rounded-md text-muted-foreground transition-colors active:bg-muted/60 active:text-foreground"
+                >
+                  <Icon name="sort-by-tree" className="size-5" />
+                </button>
+              )}
               {agent ? (
                 <button
                   ref={paneMenuButton}
@@ -3246,8 +3324,8 @@ export function AgentChat({
                     readOnly={readOnly}
                     savedCopy={savedCopyWrites}
                     onRenamed={() => revalidator.revalidate()}
-                    // Mirror closePane's success branch: closing the open pane returns Home, else revalidate.
-                    onClosed={(id) => (id === paneId ? onBack() : revalidator.revalidate())}
+                    // Closing the open pane lands on its neighbour (closeCurrentPane), else revalidate.
+                    onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
                     herd={herd}
                   />
                 )}
@@ -3341,7 +3419,7 @@ export function AgentChat({
               // push the card's buttons out of the dock: a short phone shows the whole question and
               // every button, and less chat, while the card is up. An answer's exit stands in for the card
               // and never fits (M102 spec 10).
-              cardFits && exitShown === null
+              cardFits && exitShown === null && noEdgeKey === null
                 ? composing
                   ? "min-h-0 flex-[1_1000_20dvh]"
                   : "min-h-0 flex-[1_1000_30dvh]"
@@ -3697,8 +3775,9 @@ export function AgentChat({
               answerExit={
                 exitShown === null ? null : { caption: t(EXIT_SENTENCE[exitShown.why]), lines: screenLines, onClose: () => setAnswerExit(null) }
               }
+              noEdge={noEdgeKey !== null}
               onUnreadPadKeys={(keys) => composerRef.current?.padKeys(keys) ?? Promise.resolve(false)}
-              onUnreadTypeAnyway={() => composerRef.current?.typeAnyway()}
+              onUnreadTypeAnyway={unreadPast ? () => composerRef.current?.typeAnyway() : undefined}
               unreadSecret={unreadSecret || composerSurface.field === "secret"}
               // The send Collie cannot tell about: the screen as it is now, and the person's two answers (M102 spec 04).
               cannotTell={
@@ -3719,9 +3798,12 @@ export function AgentChat({
               onUnreadDialogReport={isLead(scope) ? (cancel) => openReport(unreadDialogReport(paneId, scope, cancel)) : undefined}
               // The trouble signal (M86 spec 05): the bridge counts the card once per instance. Not from
               // a screen drawn from the on-device cache; the live read that follows signals instead. The
-              // signal carries the hash of the card's key-hint row (1.27.4), never the rows.
+              // signal carries the hash of the card's key-hint row (1.27.4) and the hash of its rows' skeleton
+              // of classes and interface words (ping v4), never the rows.
               onUnreadDialogShown={
-                actsDisabledByCache ? undefined : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel) })
+                actsDisabledByCache
+                  ? undefined
+                  : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel), outline: unreadDialogOutline(cancel) })
               }
               promptDisabled={readOnly || gone}
               // Why the card's buttons are off, as a line on the card (M102 spec 11): the placeholder's words.
@@ -3895,6 +3977,7 @@ export function AgentChat({
               {/* `relative` is the box the voice takeover is drawn over: it is `absolute inset-0` in this
                   block, a sibling of the composer, so it fills exactly the composer's own box and
                   adds no height (components/voice-takeover.tsx). */}
+              {chromeDrawn && (
               <div data-slot="chrome-block" data-segment={tabletop ? "bottom" : undefined} className="relative border-t border-rule bg-chrome">
                 {gridless ? (
                   // The composer of a pane with no screen: text goes through the send route with the
@@ -3980,8 +4063,8 @@ export function AgentChat({
                   // The dock draws a dialog card only with a text to draw from (see the CardDock below).
                   dialogCard={display ? hasDialogCard(blocks) || unreadFallback !== null || exitShown !== null : false}
                   // An exit's Keys drawer opens once per exit raised, as the unread card's does once per screen.
-                  unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : unreadState) : null}
-                  onScreenUnread={() => setUnreadOpenedOn({ paneId, revision: composerRevisionRef.current })}
+                  unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : noEdgeKey !== null ? `no-edge:${noEdgeKey}` : unreadState) : null}
+                  onScreenUnread={(past) => setUnreadOpenedOn({ paneId, revision: composerRevisionRef.current, past })}
                   // The `answer` slot with no card for its dialog (M102 spec 10, diagnosis B): the exit opens.
                   onAnswerUnseen={() => raiseExit(composerAsk === null ? null : askExitKey(composerAsk), "unseen")}
                   onCannotTell={setCannotTell}
@@ -4065,6 +4148,7 @@ export function AgentChat({
                 />
                 )}
               </div>
+              )}
             </div>
           </Collapse>
         </div>
@@ -4244,6 +4328,9 @@ export function AgentChat({
           cache={agent?.cache}
           host={agent?.host}
         />
+        {treeHere !== null && (
+          <TreeNavSheet open={drawer === "tree"} onClose={closeDrawer} relatives={treeHere.relatives} onMove={moveInTree} />
+        )}
         <PaneActionsSheet
           open={drawer === "paneMenu"}
           focusFirstRow={paneMenuByKey}
@@ -4254,7 +4341,7 @@ export function AgentChat({
           readOnly={readOnly}
           savedCopy={savedCopyWrites}
           onRenamed={() => revalidator.revalidate()}
-          onClosed={(id) => (id === paneId ? onBack() : revalidator.revalidate())}
+          onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
           // Find searches the MIRROR, and highlights its hits there. In chat mode the mirror is
           // not on screen, so the row would open a bar over a surface with nothing to show —
           // withheld, the way the sheet withholds every row it was given nothing for.
