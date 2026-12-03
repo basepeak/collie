@@ -438,6 +438,8 @@ export function AgentCard({
                 its height. Nothing without one. */}
             <PaneBadge pane={agent} className="shrink-0 self-center" />
             {/* What a fold hides (ADR 0204). */}
+            {/* The role its starter gave the row (fork, the `collie_role` tag). */}
+            {tree?.role !== undefined && <PaneBadge pane={{ badge: { text: tree.role } }} className={"shrink-0 self-center"} />}
             {tree !== undefined && <FoldSummary hidden={tree.hidden} waiting={tree.waiting} className="self-center" />}
             {/* An unsent draft this device holds for the pane: the muted pencil, after the badge. Its slot is
                 reserved on a flat row, as the unseen mark's is. */}

@@ -46,6 +46,14 @@ describe("ThreadSidebar — the tree order", () => {
     expect(nested(worker!)).toBe(true);
   });
 
+  it("draws the role its starter gave a child beside its name, in the tree order and the place order", () => {
+    const pill = (row: HTMLElement) => row.querySelector("[data-slot=pane-badge]")?.textContent ?? null;
+    const { rerender } = render(<ThreadSidebar agents={herd} currentPaneKey="" onSelect={vi.fn()} order="tree" onOrderChange={vi.fn()} />);
+    expect(rows().map(pill)).toEqual([null, "worker", null]);
+    rerender(<ThreadSidebar agents={herd} currentPaneKey="" onSelect={vi.fn()} order="place" onOrderChange={vi.fn()} />);
+    expect(rows().map(pill)).toEqual([null, "worker", null]);
+  });
+
   it("offers the Tree segment only while a row has a parent among the rows", () => {
     const { rerender } = render(
       <ThreadSidebar agents={herd} currentPaneKey="" onSelect={vi.fn()} order="place" onOrderChange={vi.fn()} />,

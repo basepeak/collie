@@ -4,7 +4,7 @@ import { BottomSheet } from "@/components/ui/sheet";
 import { useLocale } from "@/hooks/use-locale";
 import { t } from "@/lib/i18n";
 import { paneName } from "@/lib/pane-name";
-import type { TreeRelatives } from "@/lib/pane-tree";
+import { paneRole, type TreeRelatives } from "@/lib/pane-tree";
 import { shortcutTarget } from "@/lib/shortcuts/target";
 import type { AgentView } from "@/lib/types";
 
@@ -14,9 +14,9 @@ import type { AgentView } from "@/lib/types";
 // actions `tree_parent`, `tree_first_child`, `tree_previous` and `tree_next` (lib/shortcuts/actions.ts) move at
 // once and are rows of Actions. The move itself is the caller's: sideways, like the switcher (ADR 0067).
 
-/** A row's hint: the role its starter gave the pane (`relation.role`), when it has one. */
+/** A row's hint: the role its starter gave the pane (`paneRole`), when it has one. */
 function role(pane: AgentView): string | undefined {
-  return pane.relation?.role;
+  return paneRole(pane) ?? undefined;
 }
 
 /** The sheet the header's tree button opens: the parent, the siblings either side, and the children. */

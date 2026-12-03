@@ -84,6 +84,33 @@ describe("AgentList — the tree order", () => {
   });
 });
 
+describe("AgentList — the role pill in a nesting list", () => {
+  // Two children of one coordinator, both in its space so the place order nests them too, and one in another space.
+  const herd = [agent("boss", 1), agent("builder", 1, "boss"), agent("checker", 1, "boss"), agent("far", 2, "boss"), agent("lone", 3)];
+  herd[1]!.relation!.role = "builder role";
+  herd[2]!.relation!.role = "<b>bad</b>";
+  herd[3]!.relation!.role = "scout";
+  const pills = () => [...document.querySelectorAll("[data-slot=pane-badge]")].map((el) => el.textContent);
+  const props = { onOpen: vi.fn(), onOrderChange: vi.fn() };
+
+  it("draws the role beside a child's name in the tree order, and drops one the bridge would refuse", () => {
+    render(<AgentList agents={herd} {...props} order="tree" />);
+    expect(pills()).toEqual(["builder role", "scout"]);
+    const builder = rowButtons().find((b) => within(b).queryByText("builder") !== null)!;
+    expect(within(builder).getByText("builder role")).toBeInTheDocument();
+  });
+
+  it("draws it in the place order on a nested child and on a child with a Started by line", () => {
+    render(<AgentList agents={herd} {...props} order="place" />);
+    expect(pills()).toEqual(["builder role", "scout"]);
+  });
+
+  it("draws none on a row outside any tree, and none in a flat order", () => {
+    render(<AgentList agents={herd} {...props} order="activity" />);
+    expect(pills()).toEqual([]);
+  });
+});
+
 describe("AgentList — the tree order keeps pinned panes in the tree", () => {
   const herd = [agent("kilo", 1), agent("lima", 1, "kilo"), agent("mike", 1, "kilo"), agent("november", 2, "lima"), agent("oscar", 3)];
   const pinned = (...ids: string[]) => {
