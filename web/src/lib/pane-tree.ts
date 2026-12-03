@@ -221,6 +221,22 @@ export function nestAcross(rows: readonly AgentView[], folded: ReadonlySet<strin
   return nestInPlace([...rows.filter(inTree), ...rows.filter((p) => !inTree(p))], folded, true, parentOf);
 }
 
+/** The longest role a row draws, in characters: the bridge's own limit (bridge/mux/pane-tree.ts `TREE_ROLE_MAX`). */
+export const TREE_ROLE_MAX = 24;
+
+// The bridge's rule for a role, kept here too: a peer one release apart may send what this one would not.
+const ROLE = new RegExp(`^[\\p{L}\\p{N}_.-](?:[\\p{L}\\p{N} _.-]{0,${TREE_ROLE_MAX - 2}}[\\p{L}\\p{N}_.-])?$`, "u");
+
+/**
+ * The role word the starter gave this pane (the `collie_role` tag, carried on `relation.role`), checked by the same
+ * rule the bridge applies; `null` when there is none or it does not pass.
+ */
+export function paneRole(pane: Pick<AgentView, "relation">): string | null {
+  const trimmed = pane.relation?.role?.trim();
+  if (trimmed === undefined) return null;
+  return ROLE.test(trimmed) ? trimmed : null;
+}
+
 /** Whether some row of the answer has a resolved parent among the rows: when the tree order is worth offering. */
 export function answerHasTree(all: readonly AgentView[]): boolean {
   return all.some((pane) => parentRowOf(pane, all) !== undefined);

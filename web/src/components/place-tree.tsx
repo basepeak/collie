@@ -3,18 +3,20 @@ import type { ReactNode } from "react";
 import { StartedByLine, TreeRow } from "@/components/ui/tree-row";
 import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
-import { nestInPlace, startedByOf, type TreeEntry } from "@/lib/pane-tree";
+import { nestInPlace, paneRole, startedByOf, type TreeEntry } from "@/lib/pane-tree";
 import { foldBranch, unfoldBranches, useTreeFolds } from "@/lib/tree-fold";
 import type { AgentView } from "@/lib/types";
 
 /**
- * What a row in a nesting list draws on its own line 1: what a fold hides. `nested` is true for a row drawn under
+ * What a row in a nesting list draws on its own line 1: the role its starter gave it (`role`, fork) and what a fold hides. `nested` is true for a row drawn under
  * its parent: it moves with its parent, so the list gives it no order key (lib/pane-tree.ts `treeMoveIds`).
  */
 export interface TreeMarks {
   readonly hidden: number;
   readonly waiting: number;
   readonly nested: boolean;
+  /** The role word its starter gave the row (`paneRole`), drawn as a pill beside the name; absent with none. */
+  readonly role?: string;
 }
 
 const NO_FOLDS: ReadonlySet<string> = new Set();
@@ -79,7 +81,8 @@ export function TreeEntryRow({
   const nested = entry.guides.length > 0;
   const inTree = nested || entry.branch || outside !== undefined;
   if (!inTree) return <>{render(pane, undefined)}</>;
-  const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested };
+  const role = paneRole(pane);
+  const marks: TreeMarks = role === null ? { hidden: entry.hidden, waiting: entry.waiting, nested } : { hidden: entry.hidden, waiting: entry.waiting, nested, role };
   return (
     <>
       <TreeRow
