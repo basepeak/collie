@@ -136,6 +136,8 @@ program that tags the panes.
   offered only while some session has a parent among the rows.
 - **Role pill.** A child whose pane carries `collie_role` shows that word as a small pill beside
   its name, in the Tree order and wherever a list draws it under its parent or with a Started by line.
+- **Open to the wait.** Opening a folded parent also opens the folded branches below it that hold a
+  session that needs you, so one tap shows that session. A branch with nothing waiting stays folded.
 - **Tree moves.** A session in a tree gets a tree button in its header: up to the parent, previous
   and next sibling, and the children. The same moves are four shortcut actions,
   `prefix+shift+←/→/↑/↓` by default, and rows of Actions.

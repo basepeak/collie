@@ -90,7 +90,7 @@ export function TreeEntryRow({
         branch={entry.branch}
         folded={entry.folded}
         name={paneName(pane)}
-        onToggle={() => (entry.folded ? unfoldBranches([key]) : foldBranch(key))}
+        onToggle={() => (entry.folded ? unfoldBranches(entry.opens ?? [key]) : foldBranch(key))}
       >
         {render(pane, marks)}
       </TreeRow>

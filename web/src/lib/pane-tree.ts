@@ -40,6 +40,11 @@ export interface TreeEntry {
   readonly hidden: number;
   /** How many of the hidden rows need the person (the triage rule's attention buckets). */
   readonly waiting: number;
+  /**
+   * The folded rows to open when the person opens this one (fork): this row, and every folded row below it whose
+   * branch holds a row that needs the person, so one tap shows the session that waits. Absent when not folded.
+   */
+  readonly opens?: readonly string[];
 }
 
 /** A row drawn flat: a root with no children, nothing folded. */
@@ -145,14 +150,20 @@ export function nestInPlace(
     for (const k of kids) rowsBelow.push(k, ...below(paneRowKey(k), seen));
     return rowsBelow;
   };
-  const emit = (pane: AgentView, guides: readonly TreeGuide[]): void => {
+  // The folded rows among `hidden` whose own branch holds a row that needs the person: opened with their folded
+  // ancestor, so the tap lands where the wait is. A branch with nothing waiting keeps its fold.
+  const foldedOnTheWay = (hidden: readonly AgentView[]): string[] =>
+    hidden
+      .map(paneRowKey)
+      .filter((k) => folded.has(k) && children.has(k) && below(k, new Set([k])).some(needsYou));
+    const emit = (pane: AgentView, guides: readonly TreeGuide[]): void => {
     const key = paneRowKey(pane);
     if (placed.has(key)) return;
     placed.add(key);
     const kids = children.get(key) ?? [];
     const isFolded = kids.length > 0 && folded.has(key);
     const hiddenRows = isFolded ? below(key, new Set([key])) : [];
-    out.push({
+    const entry: TreeEntry = {
       pane,
       depth: Math.min(guides.length, TREE_DEPTH_MAX),
       guides: guides.slice(-TREE_DEPTH_MAX),
@@ -160,7 +171,8 @@ export function nestInPlace(
       folded: isFolded,
       hidden: hiddenRows.length,
       waiting: hiddenRows.filter(needsYou).length,
-    });
+    };
+    out.push(isFolded ? { ...entry, opens: [key, ...foldedOnTheWay(hiddenRows)] } : entry);
     if (isFolded) {
       for (const hiddenRow of hiddenRows) placed.add(paneRowKey(hiddenRow));
       return;

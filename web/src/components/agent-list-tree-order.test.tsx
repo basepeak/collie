@@ -159,4 +159,26 @@ describe("AgentList — folding branches in the tree order", () => {
     expect(document.querySelector("[data-slot=fold-summary]")).toHaveTextContent("+3");
     expect(currentFolds().has(paneRowKey(herd[0]!))).toBe(true);
   });
+
+  it("opening a branch opens the folded branches down to the session that waits", async () => {
+    const user = userEvent.setup();
+    render(<AgentList agents={herd} onOpen={vi.fn()} order="tree" onOrderChange={vi.fn()} />);
+    await user.click(toggle("quebec"));
+    await user.click(toggle("papa"));
+    expect(shown()).toEqual(["papa", "tango"]);
+    await user.click(toggle("papa"));
+    expect(shown()).toEqual(["papa", "quebec", "romeo", "sierra", "tango"]);
+    expect(currentFolds().size).toBe(0);
+  });
+
+  it("leaves a folded branch with nothing waiting folded", async () => {
+    const user = userEvent.setup();
+    const calm = herd.map((a) => ({ ...a, status: "idle" as const }));
+    render(<AgentList agents={calm} onOpen={vi.fn()} order="tree" onOrderChange={vi.fn()} />);
+    await user.click(toggle("quebec"));
+    await user.click(toggle("papa"));
+    await user.click(toggle("papa"));
+    expect(shown()).toEqual(["papa", "quebec", "sierra", "tango"]);
+    expect(currentFolds().has(paneRowKey(herd[1]!))).toBe(true);
+  });
 });
