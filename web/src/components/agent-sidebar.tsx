@@ -15,7 +15,9 @@ import { SUMMARY_LINE_TAP_TARGET } from "@/components/ui/tap-target";
 import { pinnedRows, shownGroups } from "@/lib/dash-view";
 import { paneRowKey, paneScope, paneSpaceKey, tabKey } from "@/lib/hosts";
 import { groupPanesByWorkspace } from "@/lib/pane-groups";
-import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
+import { inRankOrder, paneOrdersFor, rankedHeading, type PaneOrder } from "@/lib/pane-order";
+import { answerHasTree, nestAcross } from "@/lib/pane-tree";
+import { useTreeFolds } from "@/lib/tree-fold";
 import {
   byScore,
   filterOffered,
@@ -45,7 +47,7 @@ import { t } from "@/lib/i18n";
 import { useFrozenRanks } from "@/hooks/use-frozen-ranks";
 import { useLocale } from "@/hooks/use-locale";
 import { Icon } from "@/components/icons/icon";
-import { PlaceTreeRows, type TreeMarks } from "@/components/place-tree";
+import { PlaceTreeRows, TreeEntryRow, type TreeMarks } from "@/components/place-tree";
 import { FoldSummary } from "@/components/ui/tree-row";
 
 interface ThreadSidebarProps {
@@ -270,6 +272,8 @@ export function ThreadSidebar({
   // THE ORDER, AND WHY IT IS READ ONCE: see `useFrozenRanks` and the long note below. Called here, above
   // the early return, because a hook cannot sit behind one.
   const { ranks, reread } = useFrozenRanks(order, [...agents, ...shellPanes]);
+  // The branches this device folded (lib/tree-fold.ts), for the tree order's one list.
+  const treeFolds = useTreeFolds();
   const showLaunch = launchers.length > 0 && onLaunch !== undefined;
   const noPanes = agents.length === 0 && shellPanes.length === 0;
   const showTricks = trickSessions.length > 0 && onSelectTrick !== undefined;
@@ -350,8 +354,19 @@ export function ThreadSidebar({
   // Place keeps its workspace sections; BOTH ranked orders collapse to one list, for the same reason:
   // a rank crosses every workspace, and a heading cannot answer a question asked across all of them.
   const ranked = order !== "place";
+  // THE TREE ORDER (fork, on top of ADR 0204): the one list laid out as a tree across machines and spaces, from
+  // the parent the bridge resolved; a pinned pane keeps its place in it too (`isTreeCopy`: no DOM id there). A
+  // query draws it flat, as the place order does.
+  const treeKeys =
+    order === "tree" ? new Set([...pinned, ...sections.flatMap((g) => g.rows), ...shellRows].map(paneRowKey)) : null;
+  const treeEntries =
+    treeKeys === null
+      ? null
+      : nestAcross([...agents, ...shellPanes].filter((p) => treeKeys.has(paneRowKey(p))), treeFolds, hits === null);
+  const treeAt = new Map(treeEntries?.map((e) => [paneRowKey(e.pane), e]) ?? []);
+  const isTreeCopy = (a: AgentView) => treeEntries !== null && isPinned(a);
   const rankedAll = ranked
-    ? inRankOrder([...sections.flatMap((g) => g.rows), ...shellRows], ranks)
+    ? (treeEntries?.map((e) => e.pane) ?? inRankOrder([...sections.flatMap((g) => g.rows), ...shellRows], ranks))
     : NO_PANES;
 
   const urgent = agents.filter((a) => URGENT.has(bucketOf(a)));
@@ -360,7 +375,7 @@ export function ThreadSidebar({
   // pinned pane needs you, and in whichever order the rows below it are running in.
   const firstUrgent = [
     ...pinnedAll,
-    ...(ranked ? rankedAll : sections.flatMap((g) => g.rows)),
+    ...(ranked ? rankedAll.filter((p) => !isTreeCopy(p)) : sections.flatMap((g) => g.rows)),
   ].find(isUrgent);
 
   // ── WHAT A QUERY LEAVES ─────────────────────────────────────────────────────
@@ -422,13 +437,13 @@ export function ThreadSidebar({
     />
   );
   // A trick row reaches here only in best-first order, where every matched row shares one flat list.
-  const treeRow = (a: AgentView, tree?: TreeMarks) =>
+  const treeRow = (a: AgentView, tree?: TreeMarks, copy = false) =>
     isTrickPane(a) ? (
       trickRow(a)
     ) : (
       <PaneRow
         key={paneRowKey(a)}
-        id={rowDomId(a)}
+        id={copy ? undefined : rowDomId(a)}
         pane={a}
         active={paneRowKey(a) === currentPaneKey}
         onSelect={onSelect}
@@ -441,6 +456,12 @@ export function ThreadSidebar({
       />
     );
   const row = (a: AgentView) => treeRow(a);
+  // A row of the one ranked list: in the tree order, the row in its place in the tree; otherwise the bare row.
+  const rankedRow = (a: AgentView) => {
+    const entry = treeAt.get(paneRowKey(a));
+    if (entry === undefined) return row(a);
+    return <TreeEntryRow key={paneRowKey(a)} entry={entry} render={(p, marks) => treeRow(p, marks, isTreeCopy(p))} />;
+  };
 
   return (
     <div className={cn("flex flex-col px-2 py-3", roomy ? "gap-6" : "gap-4", className)}>
@@ -490,6 +511,7 @@ export function ThreadSidebar({
             {onOrderChange && !noPanes && (
               <PaneOrderToggle
                 order={order}
+                orders={paneOrdersFor(answerHasTree([...agents, ...shellPanes]), order)}
                 onChange={(next) => {
                   reread();
                   onOrderChange(next);
@@ -557,11 +579,11 @@ export function ThreadSidebar({
               <Section
                 roomy={roomy}
                 id="switch-activity"
-                label={t(order === "cache" ? "paneOrder.coldest" : "paneOrder.recent")}
+                label={t(rankedHeading(order))}
                 count={rankedRows.length}
                 tone={roomy ? "quiet" : "strong"}
               >
-                {rankedRows.map(row)}
+                {rankedRows.map(rankedRow)}
               </Section>
             )
           ) : (

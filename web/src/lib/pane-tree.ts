@@ -73,12 +73,15 @@ function isAddressed(row: AgentView, address: { host?: string; session?: string;
   return row.session === undefined && paneRowKey(row) === paneRowKey({ host: address.host, paneId: address.paneId });
 }
 
+/** How a layout finds a row's parent row key: by default the address the bridge named ({@link parentRowKey}). */
+export type ParentKeyOf = (pane: AgentView) => string | null;
+
 /** The row keys among `rows` that draw under a parent that is also among `rows`: the rule {@link nestInPlace} nests by. */
-export function nestedRowKeys(rows: readonly AgentView[]): Set<string> {
+export function nestedRowKeys(rows: readonly AgentView[], parentOf: ParentKeyOf = parentRowKey): Set<string> {
   const keys = new Set(rows.map(paneRowKey));
   const out = new Set<string>();
   for (const pane of rows) {
-    const parent = parentRowKey(pane);
+    const parent = parentOf(pane);
     const key = paneRowKey(pane);
     if (parent !== null && parent !== key && keys.has(parent)) out.add(key);
   }
@@ -117,12 +120,17 @@ export function tabNestKey(pane: AgentView): string {
  * whose parent is not among `rows` is a root here. Rows hidden by a fold are left out; the folded parent
  * says how many, and how many of those need the person.
  */
-export function nestInPlace(rows: readonly AgentView[], folded: ReadonlySet<string>, nest = true): TreeEntry[] {
+export function nestInPlace(
+  rows: readonly AgentView[],
+  folded: ReadonlySet<string>,
+  nest = true,
+  parentOf: ParentKeyOf = parentRowKey,
+): TreeEntry[] {
   if (!nest) return rows.map(flat);
-  const isChild = nestedRowKeys(rows);
+  const isChild = nestedRowKeys(rows, parentOf);
   const children = new Map<string, AgentView[]>();
   for (const pane of rows) {
-    const parent = parentRowKey(pane);
+    const parent = parentOf(pane);
     if (parent === null || !isChild.has(paneRowKey(pane))) continue;
     children.set(parent, [...(children.get(parent) ?? []), pane]);
   }
@@ -174,9 +182,99 @@ export function nestInPlace(rows: readonly AgentView[], folded: ReadonlySet<stri
  * not in the answer.
  */
 export function startedByOf(pane: AgentView, all: readonly AgentView[]): AgentView | undefined {
-  const address = parentAddress(pane);
-  if (address === null) return undefined;
-  const found = all.find((p) => isAddressed(p, address));
+  const found = parentRowOf(pane, all);
   if (found === undefined || workspaceGroupKey(found) === workspaceGroupKey(pane)) return undefined;
   return found;
+}
+
+/** The row among `all` that the pane's relation names, on any machine and in any space; `undefined` when absent. */
+export function parentRowOf(pane: AgentView, all: readonly AgentView[]): AgentView | undefined {
+  const address = parentAddress(pane);
+  if (address === null) return undefined;
+  return all.find((p) => isAddressed(p, address));
+}
+
+// ── THE TREE ORDER AND THE TREE MOVES (fork, on top of ADR 0204) ─────────────────────────────────────────────────
+// The place order nests inside one space. The tree order lays the whole answer out as ONE tree, so a child sits
+// under its parent on another machine or in another space too; the bridge already resolved that parent across the
+// crew (`relation`), so this joins nothing new: it only lets the parent be found outside the group.
+
+/** A parent-key function over the whole answer: a row's parent wherever it stands among `all`. */
+function crewParentKeys(all: readonly AgentView[]): ParentKeyOf {
+  const keys = new Map<string, string>();
+  for (const pane of all) {
+    const parent = parentRowOf(pane, all);
+    if (parent !== undefined) keys.set(paneRowKey(pane), paneRowKey(parent));
+  }
+  return (pane) => keys.get(paneRowKey(pane)) ?? null;
+}
+
+/**
+ * Every row laid out as one tree across spaces and machines (the tree order), in the order given among siblings.
+ * The trees come first and the rows in no tree after them, so what an orchestrator started leads the list.
+ */
+export function nestAcross(rows: readonly AgentView[], folded: ReadonlySet<string>, nest = true): TreeEntry[] {
+  if (!nest) return nestInPlace(rows, folded, false);
+  const parentOf = crewParentKeys(rows);
+  const parents = new Set(rows.map(parentOf).filter((k): k is string => k !== null));
+  const inTree = (p: AgentView) => parentOf(p) !== null || parents.has(paneRowKey(p));
+  return nestInPlace([...rows.filter(inTree), ...rows.filter((p) => !inTree(p))], folded, true, parentOf);
+}
+
+/** Whether some row of the answer has a resolved parent among the rows: when the tree order is worth offering. */
+export function answerHasTree(all: readonly AgentView[]): boolean {
+  return all.some((pane) => parentRowOf(pane, all) !== undefined);
+}
+
+/** Where an open pane can move in the tree: its parent, its siblings either side, and its children. */
+export interface TreeRelatives {
+  readonly parent: AgentView | null;
+  readonly children: readonly AgentView[];
+  readonly previous: AgentView | null;
+  readonly next: AgentView | null;
+}
+
+const NO_RELATIVES: TreeRelatives = { parent: null, children: [], previous: null, next: null };
+
+/**
+ * The pane's relatives over the whole answer, in the order the tree order draws them. A root's siblings are the
+ * other roots that start something; a pane in no tree has none, so the header offers no tree button for it.
+ */
+export function treeRelatives(all: readonly AgentView[], pane: AgentView): TreeRelatives {
+  const parentOf = crewParentKeys(all);
+  const key = paneRowKey(pane);
+  const startsSomething = (k: string) => all.some((p) => parentOf(p) === k);
+  const parentKey = parentOf(pane);
+  if (parentKey === null && !startsSomething(key)) return NO_RELATIVES;
+  const parent = parentKey === null ? null : (all.find((p) => paneRowKey(p) === parentKey) ?? null);
+  const children = all.filter((p) => parentOf(p) === key);
+  const siblings = all.filter((p) =>
+    parentKey === null ? parentOf(p) === null && startsSomething(paneRowKey(p)) : parentOf(p) === parentKey,
+  );
+  const at = siblings.findIndex((p) => paneRowKey(p) === key);
+  return {
+    parent,
+    children,
+    previous: at > 0 ? (siblings[at - 1] ?? null) : null,
+    next: at >= 0 ? (siblings[at + 1] ?? null) : null,
+  };
+}
+
+/** Whether a pane has any relative to move to, which is when the header offers the tree button. */
+export function hasRelatives(r: TreeRelatives): boolean {
+  return r.parent !== null || r.previous !== null || r.next !== null || r.children.length > 0;
+}
+
+/** The folded rows above `pane` in the tree order, to open so a move shows where it went. */
+export function foldedAncestors(all: readonly AgentView[], pane: AgentView, folded: ReadonlySet<string>): string[] {
+  const parentOf = crewParentKeys(all);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (let k = parentOf(pane); k !== null && !seen.has(k); ) {
+    seen.add(k);
+    if (folded.has(k)) out.push(k);
+    const row = all.find((p) => paneRowKey(p) === k);
+    k = row === undefined ? null : parentOf(row);
+  }
+  return out;
 }
