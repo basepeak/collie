@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerHasTree, foldedAncestors, hasRelatives, nestAcross, parentRowOf, treeRelatives } from "./pane-tree";
+import { answerHasTree, foldedAncestors, hasRelatives, nestAcross, nestInPlace, parentRowOf, treeRelatives } from "./pane-tree";
 import { paneRowKey } from "./hosts";
 import type { AgentView } from "./types";
 
@@ -102,5 +102,33 @@ describe("treeRelatives: the moves from an open pane", () => {
   it("lists the folded rows above a pane, nearest first", () => {
     const folds = new Set([paneRowKey(at("root")), paneRowKey(at("a"))]);
     expect(foldedAncestors(rows, at("a1"), folds)).toEqual([paneRowKey(at("a")), paneRowKey(at("root"))]);
+  });
+});
+
+describe("nestInPlace — what opening a folded row opens (fork)", () => {
+  // root ─ mid ─ leaf (blocked), root ─ calm ─ quiet: two folded branches under one folded root.
+  const rows = [
+    pane("root"),
+    child("mid", "root"),
+    child("leaf", "mid", { status: "blocked" }),
+    child("calm", "root"),
+    child("quiet", "calm", { status: "idle" }),
+  ];
+  const key = (id: string) => paneRowKey(rows.find((r) => r.paneId === id)!);
+
+  it("opens the row and every folded row on the way to a session that needs you, and no other", () => {
+    const [top] = nestInPlace(rows, new Set([key("root"), key("mid"), key("calm")]));
+    expect(top!.folded).toBe(true);
+    expect(top!.opens).toEqual([key("root"), key("mid")]);
+  });
+
+  it("opens the row alone when nothing below it waits", () => {
+    const calm = rows.map((r) => ({ ...r, status: "idle" as const }));
+    const [top] = nestInPlace(calm, new Set([key("root"), key("mid")]));
+    expect(top!.opens).toEqual([key("root")]);
+  });
+
+  it("names nothing to open on a row that is not folded", () => {
+    expect(nestInPlace(rows, new Set()).every((e) => e.opens === undefined)).toBe(true);
   });
 });
