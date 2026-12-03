@@ -1,9 +1,9 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { StartedByLine, TreeRow } from "@/components/ui/tree-row";
 import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
-import { nestInPlace, startedByOf } from "@/lib/pane-tree";
+import { nestInPlace, startedByOf, type TreeEntry } from "@/lib/pane-tree";
 import { foldBranch, unfoldBranches, useTreeFolds } from "@/lib/tree-fold";
 import type { AgentView } from "@/lib/types";
 
@@ -45,29 +45,55 @@ export function PlaceTreeRows({
   const entries = nestInPlace(rows, nest ? folds : NO_FOLDS, nest);
   return (
     <>
-      {entries.map((entry) => {
-        const { pane } = entry;
-        const key = paneRowKey(pane);
-        const outside = nest ? startedByOf(pane, all) : undefined;
-        const nested = entry.guides.length > 0;
-        const inTree = nested || entry.branch || outside !== undefined;
-        if (!inTree) return <Fragment key={key}>{render(pane, undefined)}</Fragment>;
-        const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested };
-        return (
-          <Fragment key={key}>
-            <TreeRow
-              guides={entry.guides}
-              branch={entry.branch}
-              folded={entry.folded}
-              name={paneName(pane)}
-              onToggle={() => (entry.folded ? unfoldBranches([key]) : foldBranch(key))}
-            >
-              {render(pane, marks)}
-            </TreeRow>
-            {outside !== undefined && <StartedByLine name={paneName(outside)} onOpen={() => onOpenParent(outside)} />}
-          </Fragment>
-        );
-      })}
+      {entries.map((entry) => (
+        <TreeEntryRow
+          key={paneRowKey(entry.pane)}
+          entry={entry}
+          outside={nest ? startedByOf(entry.pane, all) : undefined}
+          render={render}
+          onOpenParent={onOpenParent}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * ONE ROW OF A NESTING LIST: the list's own row, in a {@link TreeRow} only when it sits in a tree, and the "Started
+ * by" line under it when its parent stands outside the list (`outside`). The place order and the tree order both
+ * draw a row through this, so the two look the same.
+ */
+export function TreeEntryRow({
+  entry,
+  outside,
+  render,
+  onOpenParent,
+}: {
+  entry: TreeEntry;
+  outside?: AgentView | undefined;
+  render: (pane: AgentView, marks: TreeMarks | undefined) => ReactNode;
+  onOpenParent?: ((parent: AgentView) => void) | undefined;
+}) {
+  const { pane } = entry;
+  const key = paneRowKey(pane);
+  const nested = entry.guides.length > 0;
+  const inTree = nested || entry.branch || outside !== undefined;
+  if (!inTree) return <>{render(pane, undefined)}</>;
+  const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested };
+  return (
+    <>
+      <TreeRow
+        guides={entry.guides}
+        branch={entry.branch}
+        folded={entry.folded}
+        name={paneName(pane)}
+        onToggle={() => (entry.folded ? unfoldBranches([key]) : foldBranch(key))}
+      >
+        {render(pane, marks)}
+      </TreeRow>
+      {outside !== undefined && onOpenParent !== undefined && (
+        <StartedByLine name={paneName(outside)} onOpen={() => onOpenParent(outside)} />
+      )}
     </>
   );
 }

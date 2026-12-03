@@ -24,7 +24,9 @@ import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { canReorder } from "@/lib/order-move";
 import { machinesHiddenFrom } from "@/lib/hidden-machines";
 import { pinMatcher, type Pin } from "@/lib/pins";
-import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
+import { inRankOrder, paneOrdersFor, rankedHeading, type PaneOrder } from "@/lib/pane-order";
+import { answerHasTree, nestAcross } from "@/lib/pane-tree";
+import { useTreeFolds } from "@/lib/tree-fold";
 import {
   byScore,
   filterOffered,
@@ -47,7 +49,7 @@ import { tabCreateKey } from "@/hooks/use-spaces";
 import { MachineRun, ListColumns, SpaceGrid, WaitingBand, WideSpace } from "@/components/wide-dashboard";
 import { machineRuns, SPACE_WIDTH, waitingPanes } from "@/lib/wide-dashboard";
 import { AgentCard } from "./agent-card";
-import { PlaceTreeRows, type TreeMarks } from "./place-tree";
+import { PlaceTreeRows, TreeEntryRow, type TreeMarks } from "./place-tree";
 import { PinHint } from "./pin-hint";
 import { WorkspaceNewTab } from "./workspace-new-tab";
 import { t } from "@/lib/i18n";
@@ -426,6 +428,8 @@ export function AgentList({
   // never on a poll. Above the early return, because a hook cannot sit behind one. It ranks the whole
   // herd, not what the filters leave, so a filter changing never needs a new reading.
   const { ranks, reread } = useFrozenRanks(order, [...agents, ...shellPanes], { rereadOnVisible: true });
+  // The branches this device folded (lib/tree-fold.ts), for the tree order's one list. Above the early return.
+  const treeFolds = useTreeFolds();
   // THE LIST, HELD STILL UNDER A FINGER (hooks/use-still-list.ts). While a finger is down on this list, and 300ms
   // after, a pane that arrived or left waits to be drawn, so no row slides out from under a thumb. Every pane
   // that is drawn is the LIVE copy, so a status or an attention mark still changes in place; the summary
@@ -638,8 +642,29 @@ export function AgentList({
   // the workspace groups into one list. The filters above (needs you, isolate, hide, hidden machines,
   // pins) have already run, so they decide WHICH rows and never their order; shells are in these
   // groups already and are ranked with everything else, as in the switcher.
-  const rankedRows = ranked && !renderBody ? inRankOrder(drawn.flatMap((d) => d.rows), ranks) : NO_PANES;
-  const firstUrgentRow = rankedRows.find((p) => ATTENTION.has(bucketOf(p)));
+  // THE TREE ORDER (fork, on top of ADR 0204): one list in which every child sits under its parent, on any machine
+  // and in any space, from the parent the bridge resolved. Structure, not a reading: laid out live, in place order
+  // among siblings, from the rows the filters left. A pinned pane keeps its place in the tree as well, so its
+  // children keep their parent row (`isTreeCopy`: that second row has no DOM id and no glide key). A query draws
+  // the list flat, as the place order does, so a match is never folded away.
+  const treeOrder = order === "tree" && !renderBody;
+  const treeQuery = filter.query.trim() !== "";
+  const treeKeys = treeOrder ? new Set([...drawn.flatMap((d) => d.rows), ...pinned].map(paneRowKey)) : null;
+  const treeEntries =
+    treeKeys === null
+      ? null
+      : nestAcross(
+          groups.flatMap((g) => g.panes).filter((p) => treeKeys.has(paneRowKey(p))),
+          treeFolds,
+          !treeQuery,
+        );
+  const treeAt = new Map(treeEntries?.map((e) => [paneRowKey(e.pane), e]) ?? []);
+  const isTreeCopy = (a: AgentView) => treeEntries !== null && isPinned(a);
+  const rankedRows =
+    ranked && !renderBody ? (treeEntries?.map((e) => e.pane) ?? inRankOrder(drawn.flatMap((d) => d.rows), ranks)) : NO_PANES;
+  const firstUrgentRow = rankedRows.find(
+    (p) => !isTreeCopy(p) && (ATTENTION.has(bucketOf(p)) || (treeAt.get(paneRowKey(p))?.waiting ?? 0) > 0),
+  );
 
   // ── THE FILTER (M97) ──────────────────────────────────────────────────────────────────────────────
   // It narrows what the controls above already narrowed: the workspace select, hidden machines and the
@@ -655,7 +680,7 @@ export function AgentList({
   const allRows = [...agents, ...shellPanes];
   const offered = filterOffered(herdTotal);
   const filterActive = offered && renderBody === undefined;
-  const baseRows = [...pinned, ...(ranked ? rankedRows : drawn.flatMap((d) => d.rows))];
+  const baseRows = [...pinned, ...(ranked ? rankedRows.filter((p) => !isTreeCopy(p)) : drawn.flatMap((d) => d.rows))];
   const hits = matchPanes(baseRows, filterActive ? filter.query : "", {
     level: filterLevel,
     drawn: DASH_DRAWN,
@@ -774,7 +799,7 @@ export function AgentList({
   // same hold.
   // `band` is the large screen's card in the band above the grid (ADR 0158): the same row's session, so it
   // carries no DOM id (the row in its Space has it) and draws the card density, with the question.
-  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => {
+  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks, copy = false) => {
     // THE ROW CAN MOVE (lib/order-move.ts `canReorder`): its order key and its menu's Move entries both follow this. A
     // child drawn under its parent moves with it, so the drag's gaps count the roots only (ADR 0204); a search leaves
     // rows the person cannot see between the ones drawn; a pinned row or the band's card is not in its tab's list.
@@ -793,10 +818,10 @@ export function AgentList({
     <AgentCard
       key={paneRowKey(a)}
       {...(canMove ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
-      id={band ? undefined : rowDomId(paneRowKey(a))}
+      id={band || copy ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}
-      glideKey={glideKeyOf?.(a)}
+      glideKey={copy ? undefined : glideKeyOf?.(a)}
       onPress={onPress && (() => onPress(a))}
       onHold={onHold && (() => onHold(a, false))}
       scope={scope}
@@ -823,6 +848,20 @@ export function AgentList({
       render={(a, tree) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd", false, tree)}
     />
   );
+
+  // A row of the one ranked list: in the tree order, the row in its place in the tree (`TreeEntryRow`, the place
+  // order's own drawing); in a ranked order, or under a best-first query, the bare row.
+  const rankedRow = (a: AgentView) => {
+    const entry = bestRows === null ? treeAt.get(paneRowKey(a)) : undefined;
+    if (entry === undefined) return row(a, "herd");
+    return (
+      <TreeEntryRow
+        key={paneRowKey(a)}
+        entry={entry}
+        render={(p, marks) => row(p, "herd", false, marks, isTreeCopy(p))}
+      />
+    );
+  };
 
   const summary = (
     <StatusSummaryLine
@@ -856,6 +895,7 @@ export function AgentList({
   const orderSlot = onOrderChange && (
     <PaneOrderSelect
       order={order}
+      orders={paneOrdersFor(answerHasTree(allRows), order)}
       className="shrink-0"
       onChange={(next) => {
         reread();
@@ -996,12 +1036,12 @@ export function AgentList({
             <section id={RANKED_ID} aria-labelledby={RANKED_HEADING_ID} className="flex scroll-mt-4 flex-col gap-2">
               <SectionHeader
                 id={RANKED_HEADING_ID}
-                label={t(order === "cache" ? "paneOrder.coldest" : "paneOrder.recent")}
+                label={t(rankedHeading(order))}
                 count={rankedShown.length}
                 tone="strong"
                 className="min-h-7"
               />
-              <ListColumns rows={rankedShown} columns={columns} renderRow={(a) => row(a, "herd")} />
+              <ListColumns rows={rankedShown} columns={columns} renderRow={rankedRow} />
             </section>
           )}
 
@@ -1135,12 +1175,12 @@ export function AgentList({
         <section id={RANKED_ID} aria-labelledby={RANKED_HEADING_ID} className="flex scroll-mt-4 flex-col gap-2">
           <SectionHeader
             id={RANKED_HEADING_ID}
-            label={t(order === "cache" ? "paneOrder.coldest" : "paneOrder.recent")}
+            label={t(rankedHeading(order))}
             count={rankedShown.length}
             tone="strong"
             className="min-h-7"
           />
-          <ListGroup>{rankedShown.map((a) => row(a, "herd"))}</ListGroup>
+          <ListGroup>{rankedShown.map(rankedRow)}</ListGroup>
         </section>
       )}
 
