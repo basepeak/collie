@@ -124,6 +124,20 @@ record of the tags can put them back.
 A program reads the result as `relation` on each row of the sessions answer
 ([Which session started which](api.md#which-session-started-which)).
 
+### The Tree order and tree moves (this fork)
+
+This build adds a **Tree** order beside Place, Activity and Cache, and moves through the tree from
+an open session. Both read the same parents the bridge resolves, so they need nothing new from the
+program that tags the panes.
+
+- **Tree order.** One list in which every child sits under its parent, also when the parent is in
+  another space or on another machine of the crew. The trees come first, the sessions in no tree
+  after them. A pinned session shows in Pinned and again in its place in the tree. The order is
+  offered only while some session has a parent among the rows.
+- **Tree moves.** A session in a tree gets a tree button in its header: up to the parent, previous
+  and next sibling, and the children. The same moves are four shortcut actions,
+  `prefix+shift+←/→/↑/↓` by default, and rows of Actions.
+
 ## One machine, or several
 
 One [instance](terminology.md#instance) carries a terminal and durable agents together. A machine with Herdr and a durable agent needs no
