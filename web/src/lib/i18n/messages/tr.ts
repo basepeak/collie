@@ -966,6 +966,8 @@ export const tr: Dictionary = {
   "durable.composer.stop": "Durdur",
   "durable.composer.stopAria": "Çalışan turu durdurun",
   "durable.composer.sent": "Gönderildi",
+  "durable.attach.tooMany": "Mesaj başına en fazla 4 dosya.",
+  "durable.attach.notHere": "Dosyalar yalnızca bu makinedeki kalıcı bir ajana gider.",
   "durable.composer.moved": "Konuşma ilerledi. Metniniz hâlâ burada. Yeni turu okuyun, ardından tekrar gönderin.",
   "durable.composer.older": "Bu makine daha eski bir Collie çalıştırıyor ve mesajları buradan alamaz. Makineyi güncelleyin.",
   "durable.composer.unknown": "Mesajın ulaştığından emin olunamadı. Bir kez daha denemek için tekrar gönderin.",

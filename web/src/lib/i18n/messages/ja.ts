@@ -1023,6 +1023,8 @@ export const ja: Dictionary = {
   "durable.composer.stop": "停止",
   "durable.composer.stopAria": "実行中のターンを停止",
   "durable.composer.sent": "送信済み",
+  "durable.attach.tooMany": "1 つのメッセージに添付できるのは 4 ファイルまでです。",
+  "durable.attach.notHere": "ファイルはこのマシンの永続エージェントにのみ送れます。",
   "durable.composer.moved": "会話が進みました。入力したテキストは残っています。新しいターンを確認してから、もう一度送信してください。",
   "durable.composer.older": "このマシンでは古いバージョンのCollieが動作しているため、ここからメッセージを受け付けることができません。更新してください。",
   "durable.composer.unknown": "メッセージが届いたか確認できませんでした。もう一度送信して1回再試行してください。",

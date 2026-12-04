@@ -1012,6 +1012,8 @@ export const zh: Dictionary = {
   "durable.composer.stop": "停止",
   "durable.composer.stopAria": "停止正在运行的轮次",
   "durable.composer.sent": "已发送",
+  "durable.attach.tooMany": "每条消息最多 4 个文件。",
+  "durable.attach.notHere": "文件只能发送给本机上的持久代理。",
   "durable.composer.moved": "对话已继续。您的文本仍保留在此处。阅读新轮次，然后重新发送。",
   "durable.composer.older": "此计算机运行较旧版本的 Collie，无法在此处接收消息。请更新它。",
   "durable.composer.unknown": "不确定消息是否已送达。重新发送以重试一次。",

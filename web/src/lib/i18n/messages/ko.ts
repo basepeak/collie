@@ -1024,6 +1024,8 @@ export const ko: Dictionary = {
   "durable.composer.stop": "중지",
   "durable.composer.stopAria": "실행 중인 턴을 중지합니다",
   "durable.composer.sent": "전송됨",
+  "durable.attach.tooMany": "메시지당 파일은 최대 4개입니다.",
+  "durable.attach.notHere": "파일은 이 컴퓨터의 지속 에이전트에만 보낼 수 있습니다.",
   "durable.composer.moved": "대화가 다음으로 진행되었습니다. 입력한 텍스트는 그대로 남아 있습니다. 새 턴을 확인한 후 다시 전송하세요.",
   "durable.composer.older": "이 컴퓨터는 이전 버전의 Collie를 실행 중이므로 여기에서 메시지를 받을 수 없습니다. 업데이트하세요.",
   "durable.composer.unknown": "메시지가 도달했는지 확실하지 않습니다. 한 번 더 재시도하려면 다시 전송하세요.",
