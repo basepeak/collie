@@ -1590,7 +1590,7 @@ describe("AgentChat \u2014 the pane menu in the header", () => {
   // durable-simple (2026-10-13): a durable conversation's screen keeps the header lines, the thread and the
   // composer, and drops what belongs to a terminal: the header's two tap targets, Pin and Pane settings in
   // the sheet, and the Switch and Files pills in the belt. Close says what it closes.
-  it("a pane with no screen: no header taps, no Pin or settings, Close conversation, no Switch or Files pill", async () => {
+  it("a pane with no screen: no header taps, no settings, a Pin (fork), Close conversation, no Switch or Files pill", async () => {
     declaresMux({ paneGrid: false, closePane: true });
     const user = userEvent.setup();
     // A bridge that does not mark the program for the Send Protocol: it has no receipts to list.
@@ -1605,7 +1605,8 @@ describe("AgentChat \u2014 the pane menu in the header", () => {
     expect(screen.queryByRole("button", { name: "Files" })).toBeNull();
     await openPaneMenu(user);
     const sheet = screen.getByRole("dialog");
-    expect(within(sheet).queryByRole("button", { name: /Pin to top/ })).toBeNull();
+    // Fork: a durable conversation is a row of every list, so it pins like any row.
+    expect(within(sheet).getByRole("button", { name: /Pin to top/ })).toBeInTheDocument();
     expect(within(sheet).queryByRole("button", { name: /Pane settings/ })).toBeNull();
     expect(within(sheet).getByRole("button", { name: /Close conversation/ })).toBeInTheDocument();
   });
