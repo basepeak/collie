@@ -168,6 +168,27 @@ describe("ProgramRoad", () => {
     expect(d.seen).toHaveLength(1);
   });
 
+  test("every try hands the driver the walky message the send carries", async () => {
+    let now = 0;
+    const road = new ProgramRoad(() => now, 2000);
+    const origins: unknown[] = [];
+    let first = true;
+    const handle: ProgramHandle = async (_request, _target, walky) => {
+      origins.push(walky?.id);
+      if (first) {
+        first = false;
+        return { receipt: { outcome: "refused", reason: "not_free" } };
+      }
+      return { receipt: { outcome: "sent" } };
+    };
+    const walky = { id: "wt_aaaaaaaaaaa1", kind: "operator" as const, from: { address: null, label: "phone", harness: null }, replyTo: null, body: "hi" };
+    await road.send(handle, target, SEND, "hi", walky);
+    now = 2000;
+    road.state(SEND);
+    await flush();
+    expect(origins).toEqual(["wt_aaaaaaaaaaa1", "wt_aaaaaaaaaaa1"]);
+  });
+
   test("another refusal ends the send, and the road knows no send it never had", async () => {
     const road = new ProgramRoad(() => 0);
     const handle: ProgramHandle = async () => ({ receipt: { outcome: "refused", reason: "pane_gone" } });

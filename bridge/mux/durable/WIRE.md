@@ -603,6 +603,8 @@ interface SendRequest {
   steer?: boolean;
   turnId?: string;
   askId?: string;
+  /** The walky message the text carries (fork, section 7.17). A reader that does not know it ignores it. */
+  walky?: { id: string; kind: "agent" | "operator" | "client"; from: { address: string | null; label: string; harness: string | null }; replyTo: string | null; subject?: string; body: string };
 }
 
 /** Exactly one of `turnId` and `askId`. */
@@ -1260,7 +1262,9 @@ It changes nothing for a reader that does not know it: an unknown event type is 
 - **In.** A walky message to a pane of the program reaches it as a send (section 7.4): the header line with the
   sender's kind and mark, the body, and the closing line `[/walky-talky <id>]`, as one submitted text. The
   program treats the body as a peer's words, never as its operator's. A send the program cannot take yet
-  (`not_free`) is held by the bridge and tried again under a new request id, for up to 60 minutes.
+  (`not_free`) is held by the bridge and tried again under a new request id, for up to 60 minutes. The send
+  carries `walky` beside the text: the message id, the kind the bridge proved, the sender, `replyTo`, the
+  subject and the body alone, so the program can hand the body to its model as data.
 - **Out.** A program sends a walky message from a pane by appending a `message` event to that pane:
   `requestId` (the id rule), `body` (1 to 4,000 characters after cleaning), `to` (an address as
   `collie walky who` prints it) or `replyTo` (the id of a message the pane received), and an optional

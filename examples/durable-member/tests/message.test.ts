@@ -1,7 +1,7 @@
 // A WalkyTalky message a program sends from a pane (WIRE.md 7.17): appended as a `message` event, checked, never cut.
 import { describe, expect, test } from "bun:test";
-import { api, type Dial } from "./client.ts";
-import { createCore } from "../../../packages/durable-sdk/src/core/index.ts";
+import { api, call, type Dial } from "./client.ts";
+import { createCore, type SendContext } from "../../../packages/durable-sdk/src/core/index.ts";
 
 function open() {
   const core = createCore({ hostName: "assistant" });
@@ -31,5 +31,32 @@ describe("a message event", () => {
     expect(() => pane.event({ type: "message", requestId: "bad id", to: "x/y", body: "hi" })).toThrow();
     expect(() => pane.event({ type: "message", requestId: "msg-0001", to: "x".repeat(257), body: "hi" })).toThrow(TypeError);
     expect(() => pane.event({ type: "message", requestId: "msg-0001", to: "x/y", body: "é".repeat(4000) })).not.toThrow();
+  });
+});
+
+describe("a send that carries a walky message", () => {
+  const walky = { id: "wt_aaaaaaaaaaa1", kind: "agent" as const, from: { address: "tk/w2:p1#ab12", label: "repo#main", harness: "claude" }, replyTo: null, subject: "tests are green", body: "Tests are green." };
+
+  async function sendWith(extra: Record<string, unknown>) {
+    const { pane, dial } = open();
+    const seen: SendContext[] = [];
+    pane.onSend((_text, o) => void seen.push(o));
+    const turnId = (await api.snapshot(dial)).body.panes?.find((p: { id: string }) => p.id === "p")?.turnId;
+    const reply = await call(dial, "POST", "/pane/p/send", { requestId: "req-0001", text: "[walky-talky wt_aaaaaaaaaaa1] ...", turnId, ...extra });
+    return { reply, seen };
+  }
+
+  test("hands the message to onSend beside the text", async () => {
+    const { reply, seen } = await sendWith({ walky });
+    expect(reply.status).toBe(200);
+    expect(seen[0]?.walky).toEqual(walky);
+  });
+
+  test("leaves out a walky field that does not read, and still takes the send", async () => {
+    for (const bad of [{ ...walky, id: "nope" }, { ...walky, kind: "boss" }, { ...walky, body: "x".repeat(4001) }, { ...walky, from: "tk" }, "text"]) {
+      const { reply, seen } = await sendWith({ walky: bad });
+      expect(reply.status).toBe(200);
+      expect(seen[0]?.walky).toBeUndefined();
+    }
   });
 });

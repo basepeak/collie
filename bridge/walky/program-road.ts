@@ -17,6 +17,7 @@
 
 import { createHash } from "node:crypto";
 
+import type { WalkyOrigin } from "../types.ts";
 import type { SendResult } from "./deliver.ts";
 
 /** How often a held program send is tried again while delivery polls it. */
@@ -32,12 +33,14 @@ export const PROGRAM_KEEP_MS = 2 * 60 * 60 * 1000;
 export type ProgramHandle = (
   request: { readonly id: string; readonly text: string; readonly mode: "send" },
   target: { readonly session: string; readonly paneId: string; readonly harness: string },
+  walky?: WalkyOrigin,
 ) => Promise<{ readonly receipt?: { readonly outcome: string; readonly reason?: string } }>;
 
 interface Held {
   readonly handle: ProgramHandle;
   readonly target: { readonly session: string; readonly paneId: string; readonly harness: string };
   readonly text: string;
+  readonly walky: WalkyOrigin | undefined;
   state: SendResult;
   tries: number;
   lastTry: number;
@@ -64,9 +67,9 @@ export class ProgramRoad {
   ) {}
 
   /** Try the send once. `not_free` answers `held`, and the road keeps it to try again on {@link state}. */
-  async send(handle: ProgramHandle, target: Held["target"], sendId: string, text: string): Promise<SendResult> {
+  async send(handle: ProgramHandle, target: Held["target"], sendId: string, text: string, walky?: WalkyOrigin): Promise<SendResult> {
     this.sweep();
-    const held: Held = { handle, target, text, state: { outcome: "held", reason: "not_free" }, tries: 0, lastTry: 0, running: false, cancelled: false };
+    const held: Held = { handle, target, text, walky, state: { outcome: "held", reason: "not_free" }, tries: 0, lastTry: 0, running: false, cancelled: false };
     this.sends.set(sendId, held);
     await this.attempt(sendId, held);
     if (held.state.outcome !== "held") this.sends.delete(sendId);
@@ -113,7 +116,7 @@ export class ProgramRoad {
     held.tries += 1;
     let result: SendResult;
     try {
-      const answer = await held.handle({ id, text: held.text, mode: "send" }, held.target);
+      const answer = await held.handle({ id, text: held.text, mode: "send" }, held.target, held.walky);
       const receipt = answer.receipt;
       result = receipt === undefined ? { outcome: "unknown" } : receipt.reason === undefined ? { outcome: receipt.outcome } : { outcome: receipt.outcome, reason: receipt.reason };
     } catch (err) {

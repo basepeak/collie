@@ -5,6 +5,8 @@
  * A JSON value, as `JSON.parse` returns it. A request body is read as one, and so is what a model hands a program
  * untyped (a tool call's arguments). The readers in rules.ts turn it into the types below.
  */
+import type { WalkyOrigin } from "./walky.ts";
+
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
 /** A JSON object. A key it does not have reads as undefined. */
 export interface JsonObject {
@@ -504,6 +506,8 @@ export interface SendHookRequest {
   /** The pane's newest turn when the hook runs. */
   turnId: string;
   requestId: string;
+  /** The WalkyTalky message the send carries (WIRE.md 7.17, basepeak/collie fork); see `SendContext.walky`. */
+  walky?: WalkyOrigin;
 }
 
 /** What the phone sent with a stop. */

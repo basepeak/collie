@@ -52,7 +52,7 @@ import {
   privateRoot,
   type PrivateRoot,
 } from "./owner-only.ts";
-import type { AgentView, CrewMode, CrewStatusResponse, Launcher, MachineRow } from "./types.ts";
+import type { AgentView, CrewMode, CrewStatusResponse, Launcher, MachineRow, WalkyOrigin } from "./types.ts";
 import { EventPoker } from "./event-poker.ts";
 import { durableLogDir, moveFlatLogs, sourceLogDir } from "./durable/log.ts";
 import { GitHeads, nodeGitHeadDisk } from "./git-head.ts";
@@ -2685,6 +2685,16 @@ function walkyResult(sendId: string, outcome: string, reason: string | undefined
   const why = outcome === "held" ? (holdStore?.get(sendId)?.cause ?? reason) : reason;
   return why === undefined ? { outcome } : { outcome, reason: why };
 }
+/** The walky message a send into a durable agent carries, for the wire's `walky` field (fork, WIRE.md 7.17). */
+function walkyOriginOf(walkyId: string | undefined): WalkyOrigin | undefined {
+  if (walkyId === undefined) return undefined;
+  const message = walkyLog.all(walkyId)[0]?.message;
+  if (message === undefined) return undefined;
+  const from = { address: message.from.address, label: message.from.label, harness: message.from.harness };
+  const origin = { id: message.id, kind: message.kind, from, replyTo: message.replyTo, body: message.body };
+  return message.subject === undefined ? origin : { ...origin, subject: message.subject };
+}
+
 /**
  * A walky message a durable agent sent from one of its panes (fork, .adr/0205). The pane is the sender, as a
  * terminal pane is the sender of `collie walky send` run inside it: the program can speak only for the panes
@@ -2722,7 +2732,7 @@ const walkyHost: WalkyHost = {
     const protocol = rt?.send;
     const driver = rt?.driver;
     if (protocol === undefined && driver !== undefined) {
-      return programRoad.send((request, target) => driver.handle(request, target), { session: pane.session, paneId: pane.paneId, harness: pane.harness ?? "" }, sendId, text);
+      return programRoad.send((request, target, origin) => driver.handle(request, target, origin), { session: pane.session, paneId: pane.paneId, harness: pane.harness ?? "" }, sendId, text, walkyOriginOf(hold?.walky));
     }
     if (protocol === undefined) return { outcome: "refused", reason: "no terminal" };
     noteOwnAnswers(pane, text, hold?.walky);

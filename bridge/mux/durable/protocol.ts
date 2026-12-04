@@ -8,7 +8,7 @@
 
 import { isAbsolute } from "node:path";
 
-import { type AgentStatus, type Ask, type AskField, type AskPushText, PANE_ACTION_ICONS, type PaneAction } from "../../types.ts";
+import { type AgentStatus, type Ask, type AskField, type AskPushText, PANE_ACTION_ICONS, type PaneAction, type WalkyOrigin } from "../../types.ts";
 import type { MuxPane, MuxSnapshot, MuxSpace, MuxTab } from "../types.ts";
 import {
   actionLabelOf,
@@ -1431,6 +1431,8 @@ export interface DurableControlBody {
   text?: string;
   /** A send only, and only when true: absent is the wire's default, a follow-up. */
   steer?: true;
+  /** A send only: the walky message it carries (fork, WIRE.md 7.17). */
+  walky?: WalkyOrigin;
   /** Exactly one of `turnId` and `askId`. */
   turnId?: string;
   askId?: string;

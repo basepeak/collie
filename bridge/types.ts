@@ -808,8 +808,22 @@ export interface ActionRequest {
 export type ControlTarget = { readonly kind: "turn"; readonly id: string } | { readonly kind: "ask"; readonly id: string };
 
 /** A send, an abort or a belt action, as the bridge reads it off the phone's body and hands it to the adapter. */
+/**
+ * Where a send came from when it is a walky message (fork, .adr/0205, WIRE.md 7.17): the message's id, the kind
+ * the bridge proved, the sender, and the body alone, so a program can hand the body to its model as data. The
+ * send's text still carries the whole message.
+ */
+export interface WalkyOrigin {
+  readonly id: string;
+  readonly kind: "agent" | "operator" | "client";
+  readonly from: { readonly address: string | null; readonly label: string; readonly harness: string | null };
+  readonly replyTo: string | null;
+  readonly subject?: string;
+  readonly body: string;
+}
+
 export type ControlRequest =
-  | { readonly act: "send"; readonly requestId: string; readonly target: ControlTarget; readonly text: string; readonly steer: boolean }
+  | { readonly act: "send"; readonly requestId: string; readonly target: ControlTarget; readonly text: string; readonly steer: boolean; readonly walky?: WalkyOrigin }
   | { readonly act: "abort"; readonly requestId: string; readonly target: ControlTarget }
   | { readonly act: "action"; readonly requestId: string; readonly actionId: string; readonly turnId?: string };
 

@@ -871,6 +871,7 @@ export class DurableMux implements MuxAdapter {
       if (request.act === "send") {
         sent.text = request.text;
         if (request.steer) sent.steer = true;
+        if (request.walky !== undefined) sent.walky = request.walky;
       }
       if (request.target.kind === "turn") sent.turnId = request.target.id;
       else sent.askId = request.target.id;

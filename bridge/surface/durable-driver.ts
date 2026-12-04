@@ -27,7 +27,7 @@
 
 import { randomUUID } from "node:crypto";
 import { muxRefused, type MuxAdapter, type MuxAnswerResult, type MuxControlOutcome, type MuxOutcome } from "../mux/types.ts";
-import type { AgentStatus, AnswerRequest, Ask as ProgramAsk, ControlRequest } from "../types.ts";
+import type { AgentStatus, AnswerRequest, Ask as ProgramAsk, ControlRequest, WalkyOrigin } from "../types.ts";
 import type { Answer, AskReason, AskReceipt, AskReply, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { offersFor, type ReadMark, type SendAnswer, type SendOutcome, type SendReason, type SendReceipt, type SendReceiptRow } from "../../web/src/lib/surface/send.ts";
 import { programContract, type ProgramContract } from "../../web/src/lib/surface/program.ts";
@@ -288,6 +288,8 @@ export class ProgramDriver {
   private readonly answering = new Map<string, Promise<AskReply>>();
   /** Sends still running whose item already came in: they settle as `effective`. */
   private readonly early = new Set<string>();
+  /** The walky message a running send carries (fork, .adr/0205), by request id, for its write. */
+  private readonly origins = new Map<string, WalkyOrigin>();
 
   constructor(private readonly deps: ProgramDriverDeps) {
     this.now = deps.now ?? (() => Date.now());
@@ -422,8 +424,21 @@ export class ProgramDriver {
 
   // ── Send ──
 
-  /** One send request, start to receipt. Never throws for the program's state; every end is an answer. */
-  async handle(request: SendRequest, target: SendTarget): Promise<SendAnswer> {
+  /**
+   * One send request, start to receipt. Never throws for the program's state; every end is an answer. `walky`: the
+   * walky message the text carries (fork, .adr/0205), handed to the program beside the text.
+   */
+  async handle(request: SendRequest, target: SendTarget, walky?: WalkyOrigin): Promise<SendAnswer> {
+    if (walky === undefined) return this.handleSend(request, target);
+    this.origins.set(request.id, walky);
+    try {
+      return await this.handleSend(request, target);
+    } finally {
+      this.origins.delete(request.id);
+    }
+  }
+
+  private async handleSend(request: SendRequest, target: SendTarget): Promise<SendAnswer> {
     if (request.mode === "prepare") {
       const surface = this.surfaceOf(target.paneId);
       return surface === undefined ? { offers: [], detail: PANE_GONE } : { surface, offers: [] };
@@ -431,7 +446,7 @@ export class ProgramDriver {
     const running = this.sending.get(request.id);
     if (running !== undefined) {
       await running;
-      return this.handle(request, target);
+      return this.handleSend(request, target);
     }
     const accepted = this.deps.store.accept({
       id: request.id,
@@ -510,7 +525,9 @@ export class ProgramDriver {
     // The record says the write may have left before it leaves, so a crash after it reads as unknown.
     this.deps.store.markSubmitSent(request.id);
     const wrote = this.now();
-    const control: ControlRequest = { act: "send", requestId: request.id, target: { kind: "turn", id: before.turnId }, text: request.text, steer: false };
+    const walky = this.origins.get(request.id);
+    const plain = { act: "send" as const, requestId: request.id, target: { kind: "turn" as const, id: before.turnId }, text: request.text, steer: false };
+    const control: ControlRequest = walky === undefined ? plain : { ...plain, walky };
     let outcome: MuxControlOutcome;
     try {
       outcome = await this.deps.port.controlTurn(target.paneId, control);
