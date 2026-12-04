@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 
@@ -10,6 +10,8 @@ import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-co
 import type { AgentView, BridgeConfig, MuxConfig, ServerSummary } from "@/lib/types";
 import { CrewProvider } from "./crew-provider";
 import { PaneActionsSheet } from "./pane-actions-sheet";
+import { currentLaunch, setLaunch } from "@/lib/launch-pane";
+import { panePath } from "@/lib/nav";
 
 // The long-press pane actions sheet: an action-list first view (Rename / Close pane), with rename
 // tucked behind its own tap so opening the sheet never shoves a keyboard-triggering input at you.
@@ -922,5 +924,20 @@ describe("PaneActionsSheet — manual mark seen / unseen", () => {
       expect(screen.queryByRole("button", { name: /Mark as (un)?seen/ })).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("PaneActionsSheet — open on launch (fork)", () => {
+  afterEach(() => setLaunch(null));
+
+  it("names this pane for a cold start, and a second tap forgets it", async () => {
+    const user = userEvent.setup();
+    renderSheet({ scope: { session: "assistant" } });
+    await user.click(screen.getByRole("button", { name: "Open on launch" }));
+    expect(currentLaunch()).toBe(panePath(agent.paneId, { session: "assistant" }));
+    cleanup();
+    renderSheet({ scope: { session: "assistant" } });
+    await user.click(screen.getByRole("button", { name: "Stop opening on launch" }));
+    expect(currentLaunch()).toBeNull();
   });
 });
