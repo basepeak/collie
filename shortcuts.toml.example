@@ -52,6 +52,7 @@
 # settings = "prefix+s"
 # open_actions = "prefix+g"
 # open_dashboard = "prefix+q"
+# open_launch = "prefix+e"
 # new_space = "prefix+shift+n"
 
 # Open the next ask that waits for your answer, while Asks is on and one is open. It does what the

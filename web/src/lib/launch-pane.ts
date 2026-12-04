@@ -67,7 +67,26 @@ export function launchRedirect(location: { pathname: string; search: string }, b
   return `${root}${stored.slice(1)}`;
 }
 
-/** At boot, before the router reads the address: open the launch session on a cold start. */
+/** The query the installed app's shortcut opens (vite.config.ts `shortcuts`): the launch session, whatever the tab saw before. */
+export const LAUNCH_QUERY = "?launch=1";
+
+/**
+ * Where the shortcut's address goes: the launch session under `base`, or the Dashboard when none is set. Null for
+ * any other address.
+ */
+export function shortcutRedirect(location: { pathname: string; search: string }, base: string, stored: string | null): string | null {
+  if (location.search !== LAUNCH_QUERY) return null;
+  const root = base.endsWith("/") ? base : `${base}/`;
+  if (location.pathname !== root && `${location.pathname}/` !== root) return null;
+  return stored === null ? root : `${root}${stored.slice(1)}`;
+}
+
+/** Whether the screen shows the launch session already (router-relative path and query). */
+export function isLaunchHere(launch: string, pathname: string, search: string): boolean {
+  return `${pathname}${search}` === launch;
+}
+
+/** At boot, before the router reads the address: open the launch session on a cold start or from the shortcut. */
 export function applyLaunch(base: string): void {
   let booted = false;
   try {
@@ -75,6 +94,7 @@ export function applyLaunch(base: string): void {
   } catch {
     booted = true;
   }
-  const to = launchRedirect(globalThis.location, base, booted, currentLaunch());
+  const stored = currentLaunch();
+  const to = shortcutRedirect(globalThis.location, base, stored) ?? launchRedirect(globalThis.location, base, booted, stored);
   if (to !== null) globalThis.history.replaceState(null, "", to);
 }
