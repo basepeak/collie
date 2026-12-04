@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { currentLaunch, launchRedirect, setLaunch } from "./launch-pane";
+import { currentLaunch, isLaunchHere, launchRedirect, setLaunch, shortcutRedirect } from "./launch-pane";
 
 // THE SESSION A COLD START OPENS (fork): only a pane path the app made, and only on the first load of a tab at
 // the Dashboard's own address.
@@ -36,5 +36,26 @@ describe("launchRedirect", () => {
     expect(launchRedirect({ pathname: "/", search: "?all=1" }, "/", false, stored)).toBeNull();
     expect(launchRedirect({ pathname: "/settings", search: "" }, "/", false, stored)).toBeNull();
     expect(launchRedirect({ pathname: "/", search: "" }, "/", false, null)).toBeNull();
+  });
+});
+
+describe("shortcutRedirect (the installed app's long-press shortcut)", () => {
+  it("opens the launch session from ?launch=1, even in a tab that booted, and the Dashboard with none set", () => {
+    expect(shortcutRedirect({ pathname: "/", search: "?launch=1" }, "/", "/pane/conv-1?s=assistant")).toBe("/pane/conv-1?s=assistant");
+    expect(shortcutRedirect({ pathname: "/collie/", search: "?launch=1" }, "/collie/", "/pane/conv-1")).toBe("/collie/pane/conv-1");
+    expect(shortcutRedirect({ pathname: "/", search: "?launch=1" }, "/", null)).toBe("/");
+  });
+
+  it("leaves every other address alone", () => {
+    expect(shortcutRedirect({ pathname: "/", search: "" }, "/", "/pane/x")).toBeNull();
+    expect(shortcutRedirect({ pathname: "/settings", search: "?launch=1" }, "/", "/pane/x")).toBeNull();
+  });
+});
+
+describe("isLaunchHere", () => {
+  it("is true only on the launch session's own path and query", () => {
+    expect(isLaunchHere("/pane/conv-1?s=assistant", "/pane/conv-1", "?s=assistant")).toBe(true);
+    expect(isLaunchHere("/pane/conv-1?s=assistant", "/pane/conv-1", "")).toBe(false);
+    expect(isLaunchHere("/pane/conv-1?s=assistant", "/", "")).toBe(false);
   });
 });

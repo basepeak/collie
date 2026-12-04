@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { isLaunchHere, useLaunch } from "@/lib/launch-pane";
 import { useLocation } from "react-router";
 
 import { useNav } from "@/hooks/use-nav";
@@ -163,6 +164,9 @@ function useRootHandlers(scope: Scope): void {
   // goes home to the one it came from or names, as the header's mark does there (`resolveHomeScope`).
   const home = scope.host !== undefined ? scope : resolveHomeScope(pathname, search, state);
   useShortcutHandler("open_dashboard", pathname === "/" ? undefined : () => nav.upTo(homePath(home)));
+  // Fork: the launch session (lib/launch-pane.ts), from anywhere but itself.
+  const launch = useLaunch();
+  useShortcutHandler("open_launch", launch === null || isLaunchHere(launch, pathname, search) ? undefined : () => nav.down(launch));
   useShortcutHandler(
     "new_space",
     pathname === "/new" ? undefined : () => nav.down(newPath({ machine: scope.host, session: scope.session })),

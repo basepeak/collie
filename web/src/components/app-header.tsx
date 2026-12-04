@@ -36,6 +36,7 @@ import type { BridgeStatus } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 import { Icon } from "@/components/icons/icon";
 import { NAV_EDGE, RECESS_ACCENT } from "@/components/ui/nav-edge";
+import { isLaunchHere, useLaunch } from "@/lib/launch-pane";
 
 /** What a route claims about the SHAPE of the shared row, as opposed to the content it portals into
  *  it. These are the three things the shell itself has to draw differently, and every one of them is
@@ -593,6 +594,8 @@ export function AppHeaderHost({ bridge, error, lastSeenAt, children }: AppHeader
                 {/* gap-1, not gap-3: the icon buttons now carry their own 12px of padding to reach 44px,
                     so a 12px gap on top of that reads as a gulf. 4px keeps the apparent spacing between
                     icons close to what it was. */}
+                {/* Fork: one tap to the session this device opens on launch (lib/launch-pane.ts), on every screen but that one. */}
+                <LaunchJump />
                 <div data-slot="header-right" ref={setRight} className="flex min-w-0 items-center gap-1" />
               </>
             )}
@@ -778,6 +781,31 @@ export function SettingsGear({ scope }: { scope?: Scope }) {
           className="absolute right-2.5 top-2.5 size-1.5 rounded-full bg-primary"
         />
       )}
+    </button>
+  );
+}
+
+/**
+ * THE JUMP TO THE LAUNCH SESSION (fork): the session this device set with Open on launch, one tap from every
+ * screen. Nothing is drawn while none is set, or on that session's own screen. It wears the `open_launch` key.
+ */
+function LaunchJump() {
+  useLocale();
+  const nav = useNav();
+  const { pathname, search } = useLocation();
+  const launch = useLaunch();
+  if (launch === null || isLaunchHere(launch, pathname, search)) return null;
+  return (
+    <button
+      type="button"
+      data-slot="header-launch"
+      aria-label={t("header.launch.aria")}
+      title={t("header.launch.aria")}
+      {...shortcutTarget("open_launch")}
+      onClick={() => nav.down(launch)}
+      className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground active:bg-muted/60"
+    >
+      <Icon name="launch" className="size-5" />
     </button>
   );
 }
