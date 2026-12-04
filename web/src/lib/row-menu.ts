@@ -92,7 +92,7 @@ export interface RowFacts {
   readonly paneSeen?: number | undefined;
   /** The pane facts. Absent for a tab. */
   pane?: SeenFacts;
-  /** The pane is a durable agent's conversation: no pin, no mark. */
+  /** The pane is a durable agent's conversation: no mark. It pins like any row (fork: it is a row of every list now). */
   readonly conversation?: boolean;
   /** The pane is the one on screen: opening a pane marks it seen, so no Mark as unseen is offered on it. */
   readonly open?: boolean;
@@ -120,7 +120,7 @@ function offered(entry: RowEntry, facts: RowFacts): boolean {
     case "open_beside":
       return true;
     case "pin":
-      return facts.conversation !== true;
+      return true;
     case "rename":
       return facts.can?.rename !== false;
     case "focus":

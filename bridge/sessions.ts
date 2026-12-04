@@ -358,6 +358,14 @@ export class SessionRegistry {
   }
 
   /**
+   * The program sessions beside the primary, by name (fork): their panes ride in the primary's default
+   * snapshot, so a durable conversation is a row in every list a terminal pane is (bridge/server.ts).
+   */
+  programRuntimes(): SessionRuntime[] {
+    return this.ordered().filter((rt) => !rt.isPrimary && this.programNames.has(rt.name));
+  }
+
+  /**
    * Every session's card, primary first, or `null` on an instance that runs no program. What the crew
    * `hello` carries (M55): absent there, as in the snapshot, unless a program is configured.
    */

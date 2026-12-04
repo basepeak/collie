@@ -2282,7 +2282,7 @@ export function startServer(opts: {
     void sessionLabels.refresh();
     const { workspaces, tabs, bridge, muxFault } = rt.engine.current();
     // A launch note (M101) lives only as long as its pane: the panes of every session read here prune it.
-    for (const from of widen ? registry.ordered() : [rt]) {
+    for (const from of widen ? registry.ordered() : sessionName === undefined && rt.isPrimary ? [rt, ...registry.programRuntimes()] : [rt]) {
       const now = from.engine.current();
       opts.accounts?.keep(from.name, [...now.agents, ...now.shellPanes].map((p) => p.paneId));
     }
@@ -2407,7 +2407,11 @@ export function startServer(opts: {
     };
     // M99 spec 15: a linked pane says so. Only a `true` rides; an unlinked pane and every older body carry no key.
     const withLinked = (wire: PaneWire, from: SessionRuntime): PaneWire => (paneLinked?.(from.name, wire.paneId) === true ? { ...wire, linked: true as const } : wire);
-    const sources = widen ? registry.ordered() : [rt];
+    // DURABLE CONVERSATIONS IN THE DEFAULT VIEW (fork): the primary's unwidened answer also carries the panes of
+    // this machine's program sessions, each tagged with its session, so a durable conversation is a row in the
+    // Dashboard, the switcher and the sidebar like any terminal pane. The primary's own panes stay untagged.
+    const programs = !widen && sessionName === undefined && rt.isPrimary ? registry.programRuntimes() : [];
+    const sources = widen ? registry.ordered() : [rt, ...programs];
     const paneList = (pick: (rtx: SessionRuntime) => AgentView[]): PaneWire[] => {
       const wired = sources.map((from) => ({
         name: from.name,
@@ -2432,7 +2436,7 @@ export function startServer(opts: {
       }));
       // Not widened is not "widened with one source": an unwidened body must carry NO `session` key
       // at all, which is the whole backward-compatibility claim (solo-baseline.test.ts).
-      return widen ? widenedPanes(wired) : wired.flatMap((w) => w.panes);
+      return widen ? widenedPanes(wired) : [...(wired[0]?.panes ?? []), ...widenedPanes(wired.slice(1))];
     };
     // `device` is ASSIGNED below, never conditionally spread: an off deployment sends no such key.
     const body: SnapshotResponse = {

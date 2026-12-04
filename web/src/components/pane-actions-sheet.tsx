@@ -183,9 +183,8 @@ interface PaneActionsSheetProps {
    */
   onBranchOff?: () => void;
   /**
-   * The pane is a durable program's conversation (a pane with no screen). Its sheet holds the writes only:
-   * no Pin to top, since the conversation list orders itself and ignores pins, and Close says what it
-   * closes (durable-simple, 2026-10-13).
+   * The pane is a durable program's conversation (a pane with no screen). Close says what it closes
+   * (durable-simple, 2026-10-13). It pins like any row (fork): it is a row of the Dashboard and the switcher.
    */
   conversation?: boolean;
   /**
