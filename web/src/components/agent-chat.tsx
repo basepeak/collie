@@ -2627,7 +2627,7 @@ export function AgentChat({
   useShortcutHandler("tree_first_child", treeMove(treeHere?.relatives.children[0]));
   useShortcutHandler("tree_previous", treeMove(treeHere?.relatives.previous));
   useShortcutHandler("tree_next", treeMove(treeHere?.relatives.next));
-  useShortcutHandler("pin_pane", agent !== undefined && !gridless ? () => togglePanePin({ pane: agent, pinned: pinMatcher(pins)(agent), herd }) : undefined);
+  useShortcutHandler("pin_pane", agent !== undefined ? () => togglePanePin({ pane: agent, pinned: pinMatcher(pins)(agent), herd }) : undefined);
   useShortcutHandler(
     "rename_pane",
     paneWrites && canRenamePane.capable

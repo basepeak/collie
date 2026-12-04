@@ -485,6 +485,11 @@ describe("SessionRegistry: programs beside the terminal mux (M55)", () => {
     expect(new Set(addresses).size).toBe(addresses.length);
   });
 
+  test("programRuntimes names the program sessions beside the primary, in order (fork: their panes join the default view)", () => {
+    const { registry } = mixedRegistry();
+    expect(registry.programRuntimes().map((rt) => rt.name)).toEqual(["cloud", "desk"]);
+  });
+
   test("every snapshot entry carries the session card, in the contract's shape", () => {
     const { registry } = mixedRegistry();
     const list = registry.list();
