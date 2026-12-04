@@ -1185,6 +1185,8 @@ export const en = {
   "durable.composer.stop": "Stop",
   "durable.composer.stopAria": "Stop the running turn",
   "durable.composer.sent": "Sent",
+  "durable.attach.tooMany": "At most 4 files per message.",
+  "durable.attach.notHere": "Files go to a durable agent on this machine only.",
   "durable.composer.moved": "The conversation moved on. Your text is still here. Read the new turn, then send again.",
   "durable.composer.older": "This machine runs an older Collie and cannot take messages here. Update it.",
   "durable.composer.unknown": "Not sure the message arrived. Send again to retry it once.",

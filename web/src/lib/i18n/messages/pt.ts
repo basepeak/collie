@@ -982,6 +982,8 @@ export const pt: Dictionary = {
   "durable.composer.stop": "Parar",
   "durable.composer.stopAria": "Para o turno em andamento",
   "durable.composer.sent": "Enviado",
+  "durable.attach.tooMany": "No máximo 4 arquivos por mensagem.",
+  "durable.attach.notHere": "Os arquivos só vão para um agente durável nesta máquina.",
   "durable.composer.moved": "A conversa avançou. O seu texto continua aqui. Leia o novo turno e envie novamente.",
   "durable.composer.older": "Esta máquina executa uma versão mais antiga do Collie e não pode receber mensagens aqui. Atualize-a.",
   "durable.composer.unknown": "Não há certeza de que a mensagem chegou. Envie novamente para tentar mais uma vez.",

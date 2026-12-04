@@ -1057,6 +1057,8 @@ export const de: Dictionary = {
   "durable.composer.stop": "Stopp",
   "durable.composer.stopAria": "Den laufenden Durchlauf stoppen",
   "durable.composer.sent": "Gesendet",
+  "durable.attach.tooMany": "Höchstens 4 Dateien pro Nachricht.",
+  "durable.attach.notHere": "Dateien gehen nur an einen dauerhaften Agenten auf diesem Rechner.",
   "durable.composer.moved": "Die Unterhaltung ist weitergegangen. Dein Text ist noch hier. Lies den neuen Durchlauf und sende ihn dann erneut.",
   "durable.composer.older": "Auf diesem Rechner läuft ein älteres Collie, Nachrichten können hier nicht entgegengenommen werden. Aktualisiere ihn.",
   "durable.composer.unknown": "Nicht sicher, ob die Nachricht angekommen ist. Erneut senden, um es einmal zu wiederholen.",

@@ -520,6 +520,11 @@ In this fork the durable composer has the same microphone as a terminal pane's, 
 speech provider or the phone runs the engine. A transcript lands in the draft. With hands-free on and
 an empty field, it is sent at once ([Voice and push](voice-and-push.md)).
 
+The durable composer can also attach photos and files, up to 4 per message, with the same size
+limits as a terminal pane. The durable agent gets each one with its name, type and path on this
+machine, and an image of up to 5 MiB whole. This works for a durable agent on the machine that
+serves the phone; on a crew member, the composer says so instead.
+
 On a send to a durable agent, the label queued is Collie's own reading of the turn. Collie does not show
 what waits in Pi's inbox. A task that sleeps until a deadline shows as idle or working, never as
 waiting. [Sessions](sessions.md#what-the-phone-shows) has more.
