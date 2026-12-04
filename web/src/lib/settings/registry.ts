@@ -222,6 +222,8 @@ const LIST = [
   { id: "pane.ownColours", label: "settings.display.ownColours.label", hint: "settings.display.ownColours.hint", kind: "switch", scope: "pane", page: "pane", group: "display", store: { kind: "per-key", prefix: "collie:mirror-native:", keyOf: "pane-scope" }, also: ["pane-display"], words: words("settings.words.colours") },
   { id: "pane.zen", label: "chat.zen.label", kind: "action", scope: "pane", page: "pane", group: "menu", store: none, when: "zen-on" },
   { id: "pane.pinToTop", label: "paneActions.pin.label", kind: "action", scope: "device", page: "pane", group: "menu", store: local("collie:pins:v1"), each: "pane" },
+  // Fork: the session a cold start opens on this device (lib/launch-pane.ts), set from a row's menu.
+  { id: "pane.openOnLaunch", label: "paneActions.launch.on", kind: "action", scope: "device", page: "pane", group: "menu", store: local("collie:launch:v1"), each: "pane" },
   { id: "pane.settings", label: "paneActions.settings.label", kind: "link", scope: "pane", page: "pane", group: "menu", store: none },
   { id: "pane.walkyTalky", label: "walky.off.label", hint: "walky.off.hint", kind: "switch", scope: "pane", page: "pane", group: "messages", store: route("/api/walky/off") },
   { id: "pane.trickView", label: "view.switch.hint", kind: "switch", scope: "pane", page: "pane", group: "menu", store: route("/api/trick-views/switch", "trick"), each: "trick", find: false },
