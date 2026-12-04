@@ -83,6 +83,11 @@ is too little to detect from, and the model guesses. A two-letter code, or a reg
 narrows for you (`en-GB` → `en`). It rides on the `openai-compatible` provider only; for `local-cli`,
 `collie stt status` says it is ignored rather than letting you believe otherwise.
 
+**Speak two languages? Name both** (this fork): `--lang de,en`. Each clip is then transcribed with
+auto-detect. When it comes back in a language that is not on the list, or the endpoint names none,
+Collie transcribes it again in the first one. That costs a second call only on a miss, so a short
+German clip heard as French comes back German, and an English one stays English.
+
 **A long recording gets a long deadline.** The browser's budget for one clip is a function of that
 clip's size, not a flat number — it assumes a sustained 256 kb/s uplink and adds the bridge's own
 provider deadline on top, so the 8 MiB maximum is allowed a little under six minutes. A clip Collie
