@@ -516,6 +516,10 @@ do (`asks`, `starters`, `send`, `steer`, `abort`, `rename`, `close`, `actions`, 
 `reopen`), and the phone draws a control only for what it said. A durable agent has no screen, so it has
 no Terminal view and no typed keys.
 
+In this fork the durable composer has the same microphone as a terminal pane's, when the host has a
+speech provider or the phone runs the engine. A transcript lands in the draft. With hands-free on and
+an empty field, it is sent at once ([Voice and push](voice-and-push.md)).
+
 On a send to a durable agent, the label queued is Collie's own reading of the turn. Collie does not show
 what waits in Pi's inbox. A task that sleeps until a deadline shows as idle or working, never as
 waiting. [Sessions](sessions.md#what-the-phone-shows) has more.
