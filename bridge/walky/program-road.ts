@@ -15,6 +15,8 @@
 // What it does not keep: the holds live in memory. A restart ends an unsettled walky send as delivery ends
 // every one (`inbox-only`), and for a durable agent that inbox is the end of the road.
 
+import { createHash } from "node:crypto";
+
 import type { SendResult } from "./deliver.ts";
 
 /** How often a held program send is tried again while delivery polls it. */
@@ -126,4 +128,16 @@ export class ProgramRoad {
     }
     held.state = result;
   }
+}
+
+/**
+ * The walky id of a message a durable agent sent (WIRE.md 7.17): derived from the session, the pane and the
+ * program's request id, so the same event read twice is the same message, and the walky service sends it once.
+ */
+export function programMessageId(session: string, paneId: string, requestId: string): string {
+  const digest = createHash("sha256").update(`${session}\u0000${paneId}\u0000${requestId}`).digest();
+  const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let id = "wt_";
+  for (let i = 0; i < 12; i += 1) id += ALPHABET[digest[i]! % ALPHABET.length];
+  return id;
 }

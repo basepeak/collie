@@ -68,6 +68,7 @@ import {
 } from "./front-door.ts";
 import { bridgeInstanceName } from "./instance-name.ts";
 import { createDurableMux, describeDurableTarget, DURABLE_LOG_DIR_OPTION, DURABLE_MUX } from "./mux/durable/adapter.ts";
+import type { DurableMessageEvent } from "./mux/durable/protocol.ts";
 import { HERDR_DIAL_MODE_OPTION } from "./mux/herdr/adapter.ts";
 import { DEFAULT_TIMEOUT_MS } from "./mux/herdr/client.ts";
 import { deriveConfigRoot } from "./mux/herdr/sessions.ts";
@@ -388,7 +389,8 @@ import {
   type CrewDialAnswer,
 } from "./walky/crew.ts";
 import { isResting, type RouteRemote, type SendResult, type WalkyHost, type WalkyPane } from "./walky/deliver.ts";
-import { ProgramRoad } from "./walky/program-road.ts";
+import { ProgramRoad, programMessageId } from "./walky/program-road.ts";
+import { readWalkyRequest } from "./walky/parse.ts";
 import { INSTANCE_TICK_MS, WalkyInstances } from "./walky/instances.ts";
 import { EventBus } from "./events/bus.ts";
 import { attachSessionSource } from "./events/sources.ts";
@@ -1859,10 +1861,12 @@ function terminalAdapter(socketPath: string): BuiltAdapter {
 }
 
 /** The adapter for one program, and what its session card reads off it. */
-function programAdapter(source: DurableSource): BuiltAdapter {
+function programAdapter(source: DurableSource, session: string): BuiltAdapter {
   const logDir = sourceLogDir(cfg.stateDir, source.name);
   const target: MuxTarget = { endpoint: "", timeoutMs: DEFAULT_TIMEOUT_MS, options: { [DURABLE_LOG_DIR_OPTION]: logDir } };
   const program = createDurableMux(sourceTransportEnv(source), target.options);
+  // A walky message the program sends from one of its panes (fork, .adr/0205): sent as that pane's agent.
+  program.onMessage((paneId, message) => void programWalkyMessage(session, paneId, message));
   return { adapter: program, target, probe: { phase: () => program.phase(), hostName: () => program.hostName(), versionRefusal: () => program.versionRefusal() }, structured: program };
 }
 
@@ -2056,7 +2060,7 @@ const askForeground = new AskForegroundBook();
 const askAncestry = procAskAncestry();
 
 const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
-  const built = endpoint.kind === "program" ? programAdapter(endpoint.source) : terminalAdapter(endpoint.socketPath);
+  const built = endpoint.kind === "program" ? programAdapter(endpoint.source, name) : terminalAdapter(endpoint.socketPath);
   const target = built.target;
   // The repo facts wrapper sits OUTSIDE the beacon and hint wrappers and is applied once, for every mux:
   // `repoRoot`, `isWorktree` and `folder` come from the space's folder on disk (M81/03), never a spawn.
@@ -2680,6 +2684,31 @@ function noteOwnAnswers(pane: { readonly session: string; readonly paneId: strin
 function walkyResult(sendId: string, outcome: string, reason: string | undefined): SendResult {
   const why = outcome === "held" ? (holdStore?.get(sendId)?.cause ?? reason) : reason;
   return why === undefined ? { outcome } : { outcome, reason: why };
+}
+/**
+ * A walky message a durable agent sent from one of its panes (fork, .adr/0205). The pane is the sender, as a
+ * terminal pane is the sender of `collie walky send` run inside it: the program can speak only for the panes
+ * its own events read under. The message id is derived from the session, the pane and the program's request id,
+ * so a replayed event sends nothing twice. The request goes through the socket's own reader, so it meets every
+ * check a terminal send meets. No body is logged.
+ */
+async function programWalkyMessage(session: string, paneId: string, event: DurableMessageEvent): Promise<void> {
+  const pane = walkyHost.panes().find((candidate) => candidate.session === session && candidate.paneId === paneId);
+  if (pane === undefined || !pane.agent) return;
+  const id = programMessageId(session, paneId, event.requestId);
+  const line = JSON.stringify({ v: 1, op: "send", id, to: event.to ?? null, body: event.body, replyTo: event.replyTo ?? null, subject: event.subject ?? null });
+  const read = readWalkyRequest(line, line.length);
+  if (!read.ok || read.request.op !== "send") {
+    console.warn(`[walky] a message from ${session}/${paneId} was not read: ${read.ok ? "not a send" : read.reason}`);
+    return;
+  }
+  const request = read.request;
+  try {
+    const answer = await walky.send({ id: request.id, to: request.to, body: request.body, replyTo: request.replyTo, subject: request.subject }, { kind: "agent", pane });
+    if (!answer.ok) console.warn(`[walky] a message from ${session}/${paneId} was refused: ${answer.error}`);
+  } catch (err) {
+    console.warn(`[walky] a message from ${session}/${paneId} failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 // A walky send into a durable agent's pane goes through its session's program driver (walky/program-road.ts),
 // which this road holds and tries again while the program cannot take it (an ask open, a state not read).
