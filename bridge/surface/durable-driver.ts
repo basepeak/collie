@@ -27,7 +27,7 @@
 
 import { randomUUID } from "node:crypto";
 import { muxRefused, type MuxAdapter, type MuxAnswerResult, type MuxControlOutcome, type MuxOutcome } from "../mux/types.ts";
-import type { AgentStatus, AnswerRequest, Ask as ProgramAsk, ControlRequest, WalkyOrigin } from "../types.ts";
+import type { AgentStatus, AnswerRequest, Ask as ProgramAsk, ControlRequest, SendAttachment, WalkyOrigin } from "../types.ts";
 import type { Answer, AskReason, AskReceipt, AskReply, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { offersFor, type ReadMark, type SendAnswer, type SendOutcome, type SendReason, type SendReceipt, type SendReceiptRow } from "../../web/src/lib/surface/send.ts";
 import { programContract, type ProgramContract } from "../../web/src/lib/surface/program.ts";
@@ -290,6 +290,8 @@ export class ProgramDriver {
   private readonly early = new Set<string>();
   /** The walky message a running send carries (fork, .adr/0205), by request id, for its write. */
   private readonly origins = new Map<string, WalkyOrigin>();
+  /** The photos and files a running send carries (fork, WIRE.md 7.18), by request id, for its write. */
+  private readonly files = new Map<string, readonly SendAttachment[]>();
 
   constructor(private readonly deps: ProgramDriverDeps) {
     this.now = deps.now ?? (() => Date.now());
@@ -428,13 +430,15 @@ export class ProgramDriver {
    * One send request, start to receipt. Never throws for the program's state; every end is an answer. `walky`: the
    * walky message the text carries (fork, .adr/0205), handed to the program beside the text.
    */
-  async handle(request: SendRequest, target: SendTarget, walky?: WalkyOrigin): Promise<SendAnswer> {
-    if (walky === undefined) return this.handleSend(request, target);
-    this.origins.set(request.id, walky);
+  async handle(request: SendRequest, target: SendTarget, walky?: WalkyOrigin, attachments?: readonly SendAttachment[]): Promise<SendAnswer> {
+    if (walky === undefined && (attachments === undefined || attachments.length === 0)) return this.handleSend(request, target);
+    if (walky !== undefined) this.origins.set(request.id, walky);
+    if (attachments !== undefined && attachments.length > 0) this.files.set(request.id, attachments);
     try {
       return await this.handleSend(request, target);
     } finally {
       this.origins.delete(request.id);
+      this.files.delete(request.id);
     }
   }
 
@@ -526,8 +530,10 @@ export class ProgramDriver {
     this.deps.store.markSubmitSent(request.id);
     const wrote = this.now();
     const walky = this.origins.get(request.id);
+    const attachments = this.files.get(request.id);
     const plain = { act: "send" as const, requestId: request.id, target: { kind: "turn" as const, id: before.turnId }, text: request.text, steer: false };
-    const control: ControlRequest = walky === undefined ? plain : { ...plain, walky };
+    const withWalky = walky === undefined ? plain : { ...plain, walky };
+    const control: ControlRequest = attachments === undefined ? withWalky : { ...withWalky, attachments };
     let outcome: MuxControlOutcome;
     try {
       outcome = await this.deps.port.controlTurn(target.paneId, control);

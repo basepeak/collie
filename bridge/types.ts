@@ -822,8 +822,28 @@ export interface WalkyOrigin {
   readonly body: string;
 }
 
+/**
+ * One photo or file a send to a durable agent carries (fork, WIRE.md 7.18): read from the uploads folder by the
+ * bridge (bridge/durable/attachments.ts). `data` is the base64 of an image of at most 5 MiB.
+ */
+export interface SendAttachment {
+  readonly name: string;
+  readonly mime: string;
+  readonly size: number;
+  readonly path: string;
+  readonly data?: string;
+}
+
 export type ControlRequest =
-  | { readonly act: "send"; readonly requestId: string; readonly target: ControlTarget; readonly text: string; readonly steer: boolean; readonly walky?: WalkyOrigin }
+  | {
+      readonly act: "send";
+      readonly requestId: string;
+      readonly target: ControlTarget;
+      readonly text: string;
+      readonly steer: boolean;
+      readonly walky?: WalkyOrigin;
+      readonly attachments?: readonly SendAttachment[];
+    }
   | { readonly act: "abort"; readonly requestId: string; readonly target: ControlTarget }
   | { readonly act: "action"; readonly requestId: string; readonly actionId: string; readonly turnId?: string };
 

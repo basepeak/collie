@@ -1,4 +1,5 @@
 import { mkdir, realpath } from "node:fs/promises";
+import { readAttachmentRefs, resolveAttachments } from "./durable/attachments.ts";
 import { isIP } from "node:net";
 import { homedir, hostname, networkInterfaces } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, normalize, sep } from "node:path";
@@ -330,7 +331,7 @@ import {
 } from "./stt/whistle-http.ts";
 import { uploadTooLarge } from "./uploads.ts";
 import { MUX_LOGO_PATH, OPERATOR_FONTS_PATH, isErrorBlocked, isQuestionPane, journalAgentOf, toPaneWire, withNoPromptYet } from "./types.ts";
-import type { LaunchCheckResponse, MachineAlertsResponse } from "./types.ts";
+import type { LaunchCheckResponse, MachineAlertsResponse, SendAttachment } from "./types.ts";
 import { parseMachineAlerts } from "./machine-parse.ts";
 import { SPARK_MAX_MINUTES } from "./machine-history.ts";
 import type { MachineSurface } from "./machines.ts";
@@ -4231,7 +4232,7 @@ export function startServer(opts: {
         const viewDenied = viewAsked ? viewWriteGate(req, pairingGate) : null;
         if (viewDenied) return viewDenied;
         const view = viewAsked && views !== undefined ? { service: views, addressOf } : undefined;
-        return sendRoute(rt, body, { audit, device: whois(req).device, redact: cfg.redact, acceptEncoding: req.headers.get("accept-encoding"), spoke, view });
+        return sendRoute(rt, body, { audit, device: whois(req).device, redact: cfg.redact, acceptEncoding: req.headers.get("accept-encoding"), spoke, view, uploadsDir: join(cfg.stateDir, "uploads") });
       }
       // `DELETE /api/send/<id>?session=<name>&pane=<id>` (M56 spec 15): the Cancel on a queued row. A held
       // request ends `cancelled`, an ended row is dismissed, one going out now is refused `busy`.
@@ -11512,6 +11513,8 @@ export async function sendRoute(
      * passed the paired-device gate. Absent (any other caller, a crew route, a test), a `view` is refused 403.
      */
     readonly view?: { readonly service: AgentViewService; readonly addressOf: (paneId: string) => string | null };
+    /** Where the phone's uploads are kept: a durable agent's send may name its photos and files there (fork, WIRE.md 7.18). */
+    readonly uploadsDir?: string;
   },
 ): Promise<Response> {
   const viewField = readViewSendField(asJsonRecord(body)?.view ?? undefined);
@@ -11825,14 +11828,24 @@ async function programSendRoute(
   rt: SendRouteRuntime,
   driver: ProgramDriver,
   body: JsonValue | undefined,
-  context: { readonly audit: AuditLog; readonly device: string | null; readonly redact: boolean; readonly acceptEncoding: string | null },
+  context: { readonly audit: AuditLog; readonly device: string | null; readonly redact: boolean; readonly acceptEncoding: string | null; readonly uploadsDir?: string },
 ): Promise<Response> {
   const request = parseSendRequest(body);
   if (request === null) return text("bad send request", 400);
   const harness = replySendOf(rt).harnessOf(request.pane);
   if (harness === null) return text("no such conversation", 404);
   const { pane: paneId, ...sendRequest } = request;
-  const answer = await driver.handle(sendRequest, { session: rt.name, paneId, harness });
+  // Photos and files (fork, WIRE.md 7.18): named by upload id, looked up in the uploads folder, never a path from the body.
+  const refs = readAttachmentRefs(asJsonRecord(body)?.attachments ?? undefined);
+  if (refs === null) return text("bad send request: attachments", 400);
+  let attachments: SendAttachment[] | undefined;
+  if (refs !== undefined) {
+    if (context.uploadsDir === undefined) return text("attachments are not taken here", 400);
+    const resolved = await resolveAttachments(refs, context.uploadsDir);
+    if ("refused" in resolved) return text(`bad send request: ${resolved.refused}`, 400);
+    attachments = resolved;
+  }
+  const answer = await driver.handle(sendRequest, { session: rt.name, paneId, harness }, undefined, attachments);
   const receipt = answer.receipt;
   if (receipt !== undefined) {
     const detail: AuditDetail = { mode: sendRequest.mode, outcome: receipt.outcome, textLength: receipt.textLength, probed: false };
