@@ -247,7 +247,13 @@ export type SessionEvent =
   /** An input reached its end. `requestId` is present when the input came with one. */
   | { type: "settled"; inputId: string; requestId?: string; status: "answered" | "unanswered"; reason?: string }
   | { type: "reset" }
-  | { type: "synced" };
+  | { type: "synced" }
+  /**
+   * A WalkyTalky message the program sends from this pane (WIRE.md 7.17): Collie sends it as the pane's agent, to
+   * `to` (an address from `collie walky who`) or, for a reply, to the sender of `replyTo`. `requestId` makes it one
+   * message: the same id read twice sends nothing twice. The body is at most 4,000 characters.
+   */
+  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string };
 
 /** The events a program may append itself. The SDK writes `ask`, `ask-closed` and `state`. */
 export type ProgramEvent = Exclude<SessionEvent, { type: "ask" | "ask-closed" | "state" }>;
