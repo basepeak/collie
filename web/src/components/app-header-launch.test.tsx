@@ -4,7 +4,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setLaunch } from "@/lib/launch-pane";
-import { ROOT_ROUTE_ID } from "@/lib/route-data";
+import { ROOT_ROUTE_ID } from "@/lib/loaders";
 import { AppHeaderHost } from "./app-header";
 
 // THE HEADER'S JUMP TO THE LAUNCH SESSION (fork): one tap from every screen to the session this device opens on
