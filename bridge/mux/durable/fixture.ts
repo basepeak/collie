@@ -102,6 +102,8 @@ export interface FakeHello {
     actions?: boolean;
     history?: boolean;
     reopen?: boolean;
+    /** Fork, WIRE.md 7.18. */
+    attachments?: boolean;
     terminal?: boolean;
   };
 }
