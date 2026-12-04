@@ -388,6 +388,7 @@ import {
   type CrewDialAnswer,
 } from "./walky/crew.ts";
 import { isResting, type RouteRemote, type SendResult, type WalkyHost, type WalkyPane } from "./walky/deliver.ts";
+import { ProgramRoad } from "./walky/program-road.ts";
 import { INSTANCE_TICK_MS, WalkyInstances } from "./walky/instances.ts";
 import { EventBus } from "./events/bus.ts";
 import { attachSessionSource } from "./events/sources.ts";
@@ -2649,9 +2650,11 @@ const walkyRawPanes = (): Omit<WalkyPane, "instance" | "off">[] =>
       const activeAt = activity.get(rt.name, view.paneId)?.activeAt ?? null;
       // A pane outside the instance's first session keys under its group (space.ts, 2026-11-24).
       const space = spaceOfPane(walkyMemberId ?? LOCAL_MEMBER, view, rt.isPrimary ? null : rt.name);
-      const row = { session: rt.name, paneId: view.paneId, agent, harness: agent ? view.agent : null, label: labelOf(facts, !cfg.redact), state: view.status, activeAt, terminal: rt.send !== undefined, space };
+      const row = { session: rt.name, paneId: view.paneId, agent, harness: agent ? view.agent : null, label: labelOf(facts, !cfg.redact), state: view.status, activeAt, terminal: rt.send !== undefined || rt.driver !== undefined, space };
+      // A durable agent's pane (fork, .adr/0205): its road is the program driver, and it takes a message whole.
+      const reach = rt.send === undefined && rt.driver !== undefined ? Object.assign(row, { program: true as const }) : row;
       // The session's names ride for `who` (walky/names.ts): the person's name and the agent's own title.
-      return withNames(row, namesOfPane(view, !cfg.redact));
+      return withNames(reach, namesOfPane(view, !cfg.redact));
     };
     const out = agents.map((view) => of(view, true));
     for (const view of shellPanes) out.push(of(view, false));
@@ -2678,12 +2681,20 @@ function walkyResult(sendId: string, outcome: string, reason: string | undefined
   const why = outcome === "held" ? (holdStore?.get(sendId)?.cause ?? reason) : reason;
   return why === undefined ? { outcome } : { outcome, reason: why };
 }
+// A walky send into a durable agent's pane goes through its session's program driver (walky/program-road.ts),
+// which this road holds and tries again while the program cannot take it (an ask open, a state not read).
+const programRoad = new ProgramRoad();
 const walkyHost: WalkyHost = {
   // `stamp` builds fresh rows, so adding the flag to each one here touches nothing else.
   panes: () => walkyInstances.stamp(walkyRawPanes()).map((pane) => Object.assign(pane, { off: walkyOff.isOff(pane) })),
   // A walky send is marked (M62 spec 02): a draft holds it, and its hold ends on walky's one clock.
   send: async (pane, sendId, text, hold): Promise<SendResult> => {
-    const protocol = registry.get(pane.session)?.send;
+    const rt = registry.get(pane.session);
+    const protocol = rt?.send;
+    const driver = rt?.driver;
+    if (protocol === undefined && driver !== undefined) {
+      return programRoad.send((request, target) => driver.handle(request, target), { session: pane.session, paneId: pane.paneId, harness: pane.harness ?? "" }, sendId, text);
+    }
     if (protocol === undefined) return { outcome: "refused", reason: "no terminal" };
     noteOwnAnswers(pane, text, hold?.walky);
     const request = hold === undefined ? { id: sendId, text, mode: "send" as const } : { id: sendId, text, mode: "send" as const, draftHolds: true, holdUntil: hold.holdUntil, walky: hold.walky };
@@ -2693,6 +2704,8 @@ const walkyHost: WalkyHost = {
     return walkyResult(sendId, receipt.outcome, receipt.reason);
   },
   sendState: (sendId) => {
+    const program = programRoad.state(sendId);
+    if (program !== null) return program;
     const record = sendStore?.get(sendId) ?? null;
     if (record === null) return null;
     const receipt = record.receipt;
@@ -2701,7 +2714,8 @@ const walkyHost: WalkyHost = {
     return walkyResult(sendId, receipt.outcome, receipt.reason);
   },
   cancelHeld: (session, paneId, sendId) => {
-    registry.get(session)?.send?.cancelHeld(session, paneId, sendId);
+    if (programRoad.has(sendId)) programRoad.cancel(sendId);
+    else registry.get(session)?.send?.cancelHeld(session, paneId, sendId);
   },
   // Deliver now (M99 spec 05): the pane's Send Protocol runs the held send once, by data only.
   deliverOverDraft: async (session, paneId, sendId) => {

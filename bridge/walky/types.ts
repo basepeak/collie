@@ -8,6 +8,7 @@
 import type { WalkySpace } from "./space.ts";
 import { cleanSubject, isCleanSubject, lineField, readHeaderPart, WALKY_SUBJECT_MAX, WALKY_SUBJECT_WORDS } from "../../web/src/lib/walky-subject.ts";
 import { neutraliseClosers, WALKY_CLOSER_PREFIX } from "../../web/src/lib/closing-marks.ts";
+import { neutraliseViewHeads } from "../../web/src/lib/agent-view/wire.ts";
 import { randomBytes } from "node:crypto";
 
 /** The wire version of a message. */
@@ -518,6 +519,19 @@ export function formatEnvelope(message: Pick<WalkyMessage, "id" | "kind" | "from
   if (message.kind === "agent") return formatNudge(message, via === "outside");
   if (message.kind === "client") return message.inline === true ? formatInline(message) : formatNudge(message);
   return formatInbox(message, via);
+}
+
+/**
+ * What a durable agent's pane receives (fork, .adr/0205): the message whole, since a program has no terminal to
+ * run `collie walky inbox` in. The header, with the mark of its kind (an agent's {@link NUDGE_MARK}, a client's
+ * {@link CLIENT_MARK}, none for the operator), so the program tells a peer's words from its operator's; then the
+ * body with every header-like line escaped, every closer start neutralised and every agent view head made
+ * harmless (the driver refuses a text that holds one); then the closing line. It is one submitted input, and
+ * the program wraps it as data itself: the header says it is not its operator's words.
+ */
+export function formatProgram(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject">, via?: BorderVerdict): string {
+  const header = formatHeader(message, message.kind === "agent" && via === "outside");
+  return `${header}${markOf(message.kind)}\n${neutraliseViewHeads(neutraliseClosers(escapeBody(message.body)))}\n${closerLine(message.id)}`;
 }
 
 /**
