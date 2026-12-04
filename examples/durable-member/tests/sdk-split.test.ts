@@ -82,7 +82,7 @@ describe("caps a program names", () => {
   };
 
   test("caps: { asks: true } is enough: every cap it does not name is false, as on the wire", async () => {
-    expect(await capsOf({ asks: true })).toEqual({ asks: true, starters: false, send: false, steer: false, abort: false, rename: false, close: false, actions: false, history: false, reopen: false, terminal: false });
+    expect(await capsOf({ asks: true })).toEqual({ asks: true, starters: false, send: false, steer: false, abort: false, rename: false, close: false, actions: false, history: false, reopen: false, attachments: false, terminal: false });
   });
 
   test("caps left out is everything on, and ALL_CAPS with one false turns that one off", async () => {

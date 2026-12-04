@@ -14,6 +14,7 @@ export { handle, hello, versionLine } from "./handle.ts";
 export type { AskSink, PaneHandle, PaneOptions, SendContext, SinkReply, StoreSeams, TabHandle, WorkspaceHandle } from "./layout.ts";
 export { AnswerDecided, AskClosed, askIdFor, cleanConversationRow, cleanItem, mintId, Store } from "./layout.ts";
 export { readWalkyOrigin, type WalkyOrigin } from "./walky.ts";
+export { ATTACHMENT_IMAGE_MAX, ATTACHMENTS_MAX, readAttachments, SEND_BODY_MAX, type Attachment } from "./attachments.ts";
 export type { FoldedJournal, FoldedReceipt, JournalAnswer, JournalAsk, JournalExpire, JournalReceipt, JournalRecord, SeededAsk } from "./journal.ts";
 export { foldJournal, isTerminal, parseJournal } from "./journal.ts";
 export {
@@ -87,6 +88,7 @@ export const ALL_CAPS: Readonly<Required<Omit<Caps, "terminal">>> = {
   actions: true,
   history: true,
   reopen: true,
+  attachments: true,
 };
 
 /** Every cap off: what a given `caps` list starts from, since an absent cap is false (WIRE.md section 4). */
@@ -101,6 +103,7 @@ const NO_CAPS: Required<Omit<Caps, "terminal">> = {
   actions: false,
   history: false,
   reopen: false,
+  attachments: false,
 };
 
 export interface CoreOptions {

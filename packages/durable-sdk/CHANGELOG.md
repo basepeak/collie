@@ -4,6 +4,10 @@
 Each version names the durable wire version it speaks. Until the package leaves the `experimental` dist-tag, a minor
 release may change the API.
 
+## [0.5.0]
+
+- **A send can carry photos and files** (basepeak/collie fork, WIRE.md 7.18). A program that declares `caps.attachments` (in `ALL_CAPS`, so on by default) gets `SendContext.attachments` and `SendHookRequest.attachments`: at most 4, each `{ name, mime, size, path, data? }`. `path` is the file on the machine that runs Collie for the agent, under Collie's uploads folder; `data` holds the bytes of an image (png, jpeg, gif, webp, type sniffed by Collie) of at most 5 MiB. A send with attachments may be up to 32 MiB; one without keeps the 64 KiB rule. A list that does not read is 400, never a send with a file missing. `./pi`: a program's own `submit` gets `attachments` (optional); Pi Durable's own submit gets one `[file: name (mime) at path]` line per file after the words. `readAttachments`, `Attachment`, `ATTACHMENTS_MAX`, `ATTACHMENT_IMAGE_MAX` and `SEND_BODY_MAX` are exported. `WIRE_VERSION` stays 1.
+
 ## [0.4.0]
 
 - **A program can send a WalkyTalky message from a pane** (basepeak/collie fork). `pane.event({ type: "message", requestId, to | replyTo, body, subject? })` appends a `message` event, and a Collie of this fork sends it as that pane's agent (WIRE.md 7.17). The body is 1 to 4,000 characters, `to`, `replyTo` and `subject` at most 256; a bad one is a `TypeError`, never cut. A Collie without the fork ignores the event.
