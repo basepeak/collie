@@ -585,7 +585,7 @@ export const en = {
   "composer.destructive.confirmOnHost": "Destructive: {reason} on {host}, tap Send again to confirm",
   "composer.upload.success": "File attached",
   "composer.upload.tooLarge": "That file is bigger than {max} MB, the limit on this collie.",
-  "composer.upload.badType": "Collie can't attach {name}.",
+  "composer.upload.badType": "Collie doesn't accept this type of file: {name}.",
   "composer.imageEdit.title": "Edit image",
   "composer.imageEdit.confirm": "Use this image",
   "composer.imageEdit.cancel": "Cancel",

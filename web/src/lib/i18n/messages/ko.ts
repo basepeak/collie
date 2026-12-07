@@ -530,7 +530,7 @@ export const ko: Dictionary = {
   "composer.destructive.confirmOnHost": "실행 위치: {host}. 위험한 명령: {reason}. ‘전송’을 다시 눌러 확인하세요.",
   "composer.upload.success": "파일 첨부됨",
   "composer.upload.tooLarge": "파일이 이 Collie의 제한인 {max}MB를 초과합니다.",
-  "composer.upload.badType": "Collie에서 {name} 파일을 첨부할 수 없습니다.",
+  "composer.upload.badType": "Collie에서 받지 않는 파일 형식입니다: {name}",
   "composer.imageEdit.title": "이미지 편집",
   "composer.imageEdit.confirm": "이 이미지 사용",
   "composer.imageEdit.cancel": "취소",

@@ -529,7 +529,7 @@ export const ja: Dictionary = {
   "composer.destructive.confirmOnHost": "破壊的操作: {host}上の{reason}。確認のため送信を再タップしてください",
   "composer.upload.success": "ファイルを添付しました",
   "composer.upload.tooLarge": "上限の {max} MB を超えています。",
-  "composer.upload.badType": "{name} は添付できません。",
+  "composer.upload.badType": "この種類のファイルは添付できません: {name}",
   "composer.imageEdit.title": "画像を編集",
   "composer.imageEdit.confirm": "この画像を使う",
   "composer.imageEdit.cancel": "キャンセル",

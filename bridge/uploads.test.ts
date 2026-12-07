@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { basename } from "node:path";
 
 import {
+  docExtFromBytes,
   extFromName,
   filesToPrune,
   imageExtFromBytes,
@@ -128,6 +129,16 @@ describe("uploadExt", () => {
 
   test("bytes beat the name — PNG magic bytes win even under a .txt name", () => {
     expect(uploadExt("screenshot.txt", PNG_BYTES)).toBe("png");
+  });
+
+  test("a PDF is taken by its %PDF- signature, whatever it is called", () => {
+    const pdf = new TextEncoder().encode("%PDF-1.7\n%\u00e2\u00e3\n");
+    expect(docExtFromBytes(pdf)).toBe("pdf");
+    expect(uploadExt("report.pdf", pdf)).toBe("pdf");
+    expect(uploadExt("scan", pdf)).toBe("pdf");
+    // A name alone is not a PDF: binary bytes under .pdf are refused.
+    expect(uploadExt("fake.pdf", NUL_BYTES)).toBeNull();
+    expect(docExtFromBytes(new TextEncoder().encode("%PDF"))).toBeNull();
   });
 
   test("a shipped text extension with text bytes is accepted", () => {

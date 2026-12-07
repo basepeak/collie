@@ -26,11 +26,12 @@ export const ATTACHMENT_IMAGE_MAX = 5 * 1024 * 1024;
 const UPLOAD_ID = /^[A-Za-z0-9_-]{1,200}-[a-z0-9]{1,16}-[0-9a-f]{8}\.[a-z0-9]{1,10}$/u;
 
 const IMAGES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-const TEXT_TYPES = new Map<string, string>([
+const FILE_TYPES = new Map<string, string>([
   ["md", "text/markdown"],
   ["json", "application/json"],
   ["csv", "text/csv"],
   ["html", "text/html"],
+  ["pdf", "application/pdf"],
 ]);
 
 /** One file the phone named: its upload id, and the name its device gave it (display only). */
@@ -58,10 +59,10 @@ export function readAttachmentRefs(value: JsonValue | undefined): AttachmentRef[
   return out;
 }
 
-/** The type of a file that is not an image, from the extension the bridge gave it at upload. */
-function textType(id: string): string {
+/** The type of a file that is not an image (a PDF, a text file), from the extension the bridge gave it at upload. */
+function fileType(id: string): string {
   const ext = extname(id).slice(1).toLowerCase();
-  return TEXT_TYPES.get(ext) ?? "text/plain";
+  return FILE_TYPES.get(ext) ?? "text/plain";
 }
 
 /**
@@ -88,7 +89,7 @@ export async function resolveAttachments(refs: readonly AttachmentRef[], dir: st
       const one: SendAttachment = { name: ref.name, mime: image, size, path: real };
       out.push(size <= ATTACHMENT_IMAGE_MAX ? { ...one, data: (await readFile(real)).toString("base64") } : one);
     } else {
-      out.push({ name: ref.name, mime: image ?? textType(ref.id), size, path: real });
+      out.push({ name: ref.name, mime: image ?? fileType(ref.id), size, path: real });
     }
   }
   return out;

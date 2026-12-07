@@ -92,6 +92,22 @@ export function imageExtFromBytes(head: Uint8Array): string | null {
   return null;
 }
 
+// ── Documents (fork) ─────────────────────────────────────────────────────────────────────────
+//
+// A PDF is binary, so the text path's veto refuses it, and it is not an image. It does have a
+// signature, `%PDF-` at byte 0, so it is taken the way an image is: by what its bytes say, whatever
+// it is called. Nothing here opens it; the agent reads it by path, as it reads every upload.
+
+/** The document formats Collie takes, as bare lowercase extensions. Published on `/api/config`. */
+export const DOC_EXTS: readonly string[] = ["pdf"];
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+
+/** The document extension implied by a file's leading bytes, or null. Pure — unit-tested. */
+export function docExtFromBytes(head: Uint8Array): string | null {
+  return matchesAt(head, 0, PDF_MAGIC) ? "pdf" : null;
+}
+
 // ── Text attachments ─────────────────────────────────────────────────────────────────────────
 //
 // An image is identified by its BYTES, because every format we take has a signature and a lie about
@@ -162,6 +178,8 @@ export function uploadExt(
 ): string | null {
   const image = imageExtFromBytes(head);
   if (image !== null) return image;
+  const doc = docExtFromBytes(head);
+  if (doc !== null) return doc;
   const claimed = extFromName(name);
   if (claimed === null) return null;
   if (!TEXT_EXTS.includes(claimed) && !extraExts.includes(claimed)) return null;

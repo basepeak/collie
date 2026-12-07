@@ -36,7 +36,7 @@ export function uploadLimits(published: UploadCapability | null): UploadCapabili
  * Offering both is what makes the same button work on both.
  */
 export function acceptAttribute(limits: UploadCapability): string {
-  const exts = [...limits.imageTypes, ...limits.textTypes].map((ext) => `.${ext}`);
+  const exts = acceptedExts(limits).map((ext) => `.${ext}`);
   return ["image/*", ...exts].join(",");
 }
 
@@ -58,7 +58,12 @@ export const PHOTO_ACCEPT = "image/*";
  * the button opens the camera roll directly and the operator never sees a choice with one option.
  */
 export function offersFiles(limits: UploadCapability): boolean {
-  return limits.textTypes.length > 0;
+  return limits.textTypes.length > 0 || (limits.docTypes ?? []).length > 0;
+}
+
+/** Every extension the host takes: images, documents (fork: `pdf`) and text. */
+export function acceptedExts(limits: UploadCapability): string[] {
+  return [...limits.imageTypes, ...(limits.docTypes ?? []), ...limits.textTypes];
 }
 
 /**
@@ -76,7 +81,7 @@ export function rejectAttachment(
   if (file.size > limits.maxBytes) return "tooLarge";
   if (file.type.startsWith("image/")) return null;
   const ext = extensionOf(file.name);
-  if (ext !== null && [...limits.imageTypes, ...limits.textTypes].includes(ext)) return null;
+  if (ext !== null && acceptedExts(limits).includes(ext)) return null;
   return "badType";
 }
 
