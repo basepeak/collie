@@ -2813,7 +2813,7 @@ export interface UploadCapability {
   maxBytes: number;
   /** Image extensions accepted, bare and lowercase — sniffed from the bytes, never from the name. */
   imageTypes: string[];
-  /** Document extensions accepted (fork: `pdf`), sniffed from the bytes like an image. Absent on an older bridge. */
+  /** Document extensions accepted (fork: `pdf` and the Office formats), sniffed from the bytes like an image. Absent on an older bridge. */
   docTypes?: string[];
   /** Text extensions accepted, bare and lowercase — taken from the name, with a binary veto. */
   textTypes: string[];

@@ -61,7 +61,7 @@ export function offersFiles(limits: UploadCapability): boolean {
   return limits.textTypes.length > 0 || (limits.docTypes ?? []).length > 0;
 }
 
-/** Every extension the host takes: images, documents (fork: `pdf`) and text. */
+/** Every extension the host takes: images, documents (fork: `pdf` and the Office formats) and text. */
 export function acceptedExts(limits: UploadCapability): string[] {
   return [...limits.imageTypes, ...(limits.docTypes ?? []), ...limits.textTypes];
 }

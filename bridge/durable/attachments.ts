@@ -32,6 +32,12 @@ const FILE_TYPES = new Map<string, string>([
   ["csv", "text/csv"],
   ["html", "text/html"],
   ["pdf", "application/pdf"],
+  ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ["odt", "application/vnd.oasis.opendocument.text"],
+  ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
+  ["odp", "application/vnd.oasis.opendocument.presentation"],
 ]);
 
 /** One file the phone named: its upload id, and the name its device gave it (display only). */
@@ -59,7 +65,7 @@ export function readAttachmentRefs(value: JsonValue | undefined): AttachmentRef[
   return out;
 }
 
-/** The type of a file that is not an image (a PDF, a text file), from the extension the bridge gave it at upload. */
+/** The type of a file that is not an image (a PDF, an Office document, a text file), from the extension the bridge gave it at upload. */
 function fileType(id: string): string {
   const ext = extname(id).slice(1).toLowerCase();
   return FILE_TYPES.get(ext) ?? "text/plain";
