@@ -29,7 +29,7 @@ import { randomUUID } from "node:crypto";
 import { muxRefused, type MuxAdapter, type MuxAnswerResult, type MuxControlOutcome, type MuxOutcome } from "../mux/types.ts";
 import type { AgentStatus, AnswerRequest, Ask as ProgramAsk, ControlRequest, SendAttachment, WalkyOrigin } from "../types.ts";
 import type { Answer, AskReason, AskReceipt, AskReply, AskOutcome } from "../../web/src/lib/surface/ask.ts";
-import { offersFor, type ReadMark, type SendAnswer, type SendOutcome, type SendReason, type SendReceipt, type SendReceiptRow } from "../../web/src/lib/surface/send.ts";
+import { offersFor, REQUEST_ID, type ReadMark, type SendAnswer, type SendOutcome, type SendReason, type SendReceipt, type SendReceiptRow } from "../../web/src/lib/surface/send.ts";
 import { programContract, type ProgramContract } from "../../web/src/lib/surface/program.ts";
 import { askOf, shortHash, type Ask, type Surface, type SurfaceTurn } from "../../web/src/lib/surface/surface.ts";
 import type { CounterKey } from "./counters.ts";
@@ -308,6 +308,10 @@ export class ProgramDriver {
    * settle. Returns true when it closed or will close one. Never throws; a write that fails is a warning.
    */
   itemTook(paneId: string, requestId: string): boolean {
+    // The wire lets a program name any id it likes on a `user` item (a routine's `routine:<id>:<time>`,
+    // say), but only a phone request id can be a send this driver ran. Anything else is the program's
+    // own line: nothing to close, and nothing to warn about.
+    if (!REQUEST_ID.test(requestId)) return false;
     const record = this.deps.store.get(requestId);
     // Only a send this driver's session ran on this pane: another program may have a pane of the same
     // name, and a terminal send never carries the program generation.
