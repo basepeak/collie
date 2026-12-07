@@ -1188,8 +1188,8 @@ NUL or a stray control byte is refused whatever it is called. The shipped list i
 > check it against, so there is no binary format you can add this way.
 
 A file of any other type is refused on the phone before it uploads, with "Collie doesn't accept
-this type of file: <name>." A file the phone let through but the host refuses shows "Collie can't
-send that kind of file: <type>."
+this type of file: report.docx." and the file's name. A file the phone let through but the host
+refuses shows "Collie can't send that kind of file:" and the type the phone gave it.
 
 Raising `COLLIE_MAX_UPLOAD_MB` raises two other numbers with it. The bridge reads a whole upload into
 memory before it can measure it, so a large cap plus several uploads at once is that much memory. And
