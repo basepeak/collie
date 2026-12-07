@@ -56,6 +56,25 @@ describe("resolveAttachments", () => {
     expect(got.map((a) => [a.name, a.mime, a.data])).toEqual([["report.pdf", "application/pdf", undefined]]);
   });
 
+  test("an Office document goes by its path, typed by the kind the upload saved", async () => {
+    const dir = uploads();
+    const kinds: [string, string][] = [
+      ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+      ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+      ["odt", "application/vnd.oasis.opendocument.text"],
+      ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
+      ["odp", "application/vnd.oasis.opendocument.presentation"],
+    ];
+    for (const [ext, mime] of kinds) {
+      const id = `conv-1-mabc14-0badcafe.${ext}`;
+      writeFileSync(join(dir, id), "PK\x03\x04");
+      const got = await resolveAttachments([{ id, name: `doc.${ext}` }], dir);
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got.map((a) => [a.mime, a.data])).toEqual([[mime, undefined]]);
+    }
+  });
+
   test("an image comes whole with its sniffed type, a text file by its path", async () => {
     const dir = uploads();
     const got = await resolveAttachments([{ id: IMAGE_ID, name: "shot.png" }, { id: TEXT_ID, name: "notes.md" }], dir);
