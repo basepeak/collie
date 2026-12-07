@@ -462,8 +462,12 @@ describe("Effective from the program's own item", () => {
     item("drv-eff-0007");
     expect(store.get("drv-eff-0007")?.receipt).toMatchObject({ outcome: "refused", reason: "not_free" });
     expect(driver.itemTook(PANE, "never-sent-0001")).toBe(false);
-    // A program's own line with an id that is no request id (a routine's) closes nothing and does not throw.
-    expect(driver.itemTook(PANE, "routine:mail-summaries:2026-12-07T16:30:00.000Z")).toBe(false);
+    // A program's own line with an id Collie did not issue closes nothing and does not throw: a routine's and a
+    // helper pane's break the request id shape, a Talk room's has it and is simply not in the store.
+    for (const foreign of ["routine:mail-summaries:2026-12-07T16:30:00.000Z", "helper:task-42", "talk-lobby-m4kgr3lk"]) {
+      expect(() => driver.itemTook(PANE, foreign)).not.toThrow();
+      expect(driver.itemTook(PANE, foreign)).toBe(false);
+    }
     // A terminal send in the same store never carries the program generation.
     store.accept({ id: "term-send-0001", session: "desk", paneId: PANE, paneGeneration: "%3", surfaceRevision: 0, mode: "send", text: "x" });
     expect(driver.itemTook(PANE, "term-send-0001")).toBe(false);
