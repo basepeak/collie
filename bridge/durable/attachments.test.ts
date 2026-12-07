@@ -47,6 +47,15 @@ describe("readAttachmentRefs", () => {
 });
 
 describe("resolveAttachments", () => {
+  test("a PDF goes by its path, typed application/pdf", async () => {
+    const dir = uploads();
+    const id = "conv-1-mabc14-0badcafe.pdf";
+    writeFileSync(join(dir, id), "%PDF-1.7\n");
+    const got = await resolveAttachments([{ id, name: "report.pdf" }], dir);
+    if ("refused" in got) throw new Error(got.refused);
+    expect(got.map((a) => [a.name, a.mime, a.data])).toEqual([["report.pdf", "application/pdf", undefined]]);
+  });
+
   test("an image comes whole with its sniffed type, a text file by its path", async () => {
     const dir = uploads();
     const got = await resolveAttachments([{ id: IMAGE_ID, name: "shot.png" }, { id: TEXT_ID, name: "notes.md" }], dir);

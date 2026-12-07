@@ -492,7 +492,7 @@ export const ru: Dictionary = {
   "composer.destructive.confirmOnHost": "Опасно: {reason} на {host}. Нажмите «Отправить» еще раз для подтверждения",
   "composer.upload.success": "Файл прикреплен",
   "composer.upload.tooLarge": "Этот файл больше {max} МБ, это лимит для этого collie.",
-  "composer.upload.badType": "Collie не может прикрепить {name}.",
+  "composer.upload.badType": "Collie не принимает файлы такого типа: {name}.",
   "composer.imageEdit.title": "Редактировать изображение",
   "composer.imageEdit.confirm": "Использовать это изображение",
   "composer.imageEdit.cancel": "Отмена",
