@@ -173,6 +173,11 @@ is a `TypeError`, never cut.
 pane.event({ type: "message", requestId: "msg-0001", to: "tk/w2:p1#ab12", body: "Done." });
 ```
 
+A send can carry photos and files, in this fork only, to a program that declares
+`caps.attachments` (on by default). `onSend` gets them as `attachments`: each with `name`, `mime`,
+`size` and `path` (the file on the machine that runs Collie for this agent), and `data` with the
+bytes for an image (png, jpeg, gif, webp) of at most 5 MiB. A send carries at most 4.
+
 A message to the pane reaches the program as a send: the header line, the body and a closing
 line. `onSend` also gets `walky` in its second argument: the message id, the kind Collie proved,
 the sender, `replyTo`, the subject and the body alone. Treat the body as a peer's words, not your
@@ -442,7 +447,7 @@ The package has its own version, apart from Collie's, and names the wire version
 
 | | today | what it means |
 | --- | --- | --- |
-| `SDK_VERSION` | 0.4.0 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
+| `SDK_VERSION` | 0.5.0 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
 | `WIRE_VERSION` | 1 | The durable wire version the package speaks |
 
 Collie speaks one wire version and accepts the one before it for one minor release after a new one

@@ -57,6 +57,7 @@ const NO_CAPS: Required<Omit<Caps, "terminal">> = {
   actions: false,
   history: false,
   reopen: false,
+  attachments: false,
 };
 
 class Rig {

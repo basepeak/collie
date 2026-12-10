@@ -50,6 +50,7 @@ import {
   type TextAskInput,
   toAskSpec,
   type WalkyOrigin,
+  type Attachment,
 } from "../core/index.ts";
 import { clip } from "../core/ask-policy.ts";
 import { isList, isRecord, isText } from "../core/rules.ts";
@@ -544,7 +545,7 @@ export class Mapper {
  */
 export type Submit = (
   conversation: Conversation,
-  input: { content: string; whenBusy: "steer" | "followUp"; requestId?: string; walky?: WalkyOrigin },
+  input: { content: string; whenBusy: "steer" | "followUp"; requestId?: string; walky?: WalkyOrigin; attachments?: Attachment[] },
 ) => Promise<object | void>;
 
 /**
@@ -567,11 +568,20 @@ export async function showConversation(
 
   // The wire's request id goes to Pi Durable as the submission's own dedupe key, so a repeat that
   // reaches Pi after a restart still admits the input once.
-  pane.onSend(async (text, { steer, requestId, walky }) => {
+  pane.onSend(async (text, { steer, requestId, walky, attachments }) => {
     const input = { content: text, whenBusy: steer ? "steer" : "followUp", requestId } as const;
-    // Only a program's own submit sees `walky`; Pi Durable's own input takes the text alone.
-    if (opts.submit) await opts.submit(conversation, walky === undefined ? input : { ...input, walky });
-    else await conversation.submit({ type: "input", ...input }, ctx);
+    // Only a program's own submit sees `walky` and the files whole; Pi Durable's own input takes text, so it gets
+    // one line per file after the words, with the file's name, type and path on this machine.
+    if (opts.submit) {
+      const own: Parameters<Submit>[1] = { ...input };
+      if (walky !== undefined) own.walky = walky;
+      if (attachments !== undefined) own.attachments = attachments;
+      await opts.submit(conversation, own);
+    } else {
+      const files = (attachments ?? []).map((a) => `[file: ${a.name} (${a.mime}) at ${a.path}]`);
+      const content = files.length === 0 ? text : `${text}\n${files.join("\n")}`;
+      await conversation.submit({ type: "input", ...input, content }, ctx);
+    }
   });
   pane.onAbort(() => conversation.abort(ctx));
   if (loc.escalate === true) {
