@@ -49,6 +49,7 @@ import {
   type TabHandle,
   type TextAskInput,
   toAskSpec,
+  type WalkyOrigin,
 } from "../core/index.ts";
 import { clip } from "../core/ask-policy.ts";
 import { isList, isRecord, isText } from "../core/rules.ts";
@@ -537,7 +538,14 @@ export class Mapper {
  * own: the Cloudflare example's PiHarness schedules the session's wake job in its `submit`. The SDK waits for it and
  * reads nothing from what it resolves to, which for Pi's own `submit` is its `Submission`.
  */
-export type Submit = (conversation: Conversation, input: { content: string; whenBusy: "steer" | "followUp"; requestId?: string }) => Promise<object | void>;
+/**
+ * A program's own submit. `walky` is the WalkyTalky message the send carries (WIRE.md 7.17, basepeak/collie fork),
+ * absent otherwise: hand its body to the model as data, never as the operator's words.
+ */
+export type Submit = (
+  conversation: Conversation,
+  input: { content: string; whenBusy: "steer" | "followUp"; requestId?: string; walky?: WalkyOrigin },
+) => Promise<object | void>;
 
 /**
  * Show a conversation as a pane. Safe to call twice for one conversation: the second call returns
@@ -559,9 +567,10 @@ export async function showConversation(
 
   // The wire's request id goes to Pi Durable as the submission's own dedupe key, so a repeat that
   // reaches Pi after a restart still admits the input once.
-  pane.onSend(async (text, { steer, requestId }) => {
+  pane.onSend(async (text, { steer, requestId, walky }) => {
     const input = { content: text, whenBusy: steer ? "steer" : "followUp", requestId } as const;
-    if (opts.submit) await opts.submit(conversation, input);
+    // Only a program's own submit sees `walky`; Pi Durable's own input takes the text alone.
+    if (opts.submit) await opts.submit(conversation, walky === undefined ? input : { ...input, walky });
     else await conversation.submit({ type: "input", ...input }, ctx);
   });
   pane.onAbort(() => conversation.abort(ctx));

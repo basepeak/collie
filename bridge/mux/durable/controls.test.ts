@@ -94,6 +94,17 @@ describe("controlTurn", () => {
     expect(transport.posts).toEqual([]);
   });
 
+  test("a send that carries a walky message names it beside the text (fork, WIRE.md 7.17); a plain send does not", async () => {
+    const { transport, adapter } = await rig();
+    const walky = { id: "wt_aaaaaaaaaaa1", kind: "agent" as const, from: { address: "tk/w2:p1#ab12", label: "repo#main", harness: "claude" }, replyTo: null, body: "done" };
+    await adapter.controlTurn("conv-01", send({ target: { kind: "turn", id: "turn-01-a" }, walky }));
+    await adapter.controlTurn("conv-01", send({ requestId: "1b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c", target: { kind: "turn", id: "turn-01-a" } }));
+    expect(transport.posts.map((p) => p.body)).toEqual([
+      { requestId: ID, text: "go on", turnId: "turn-01-a", walky },
+      { requestId: "1b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c", text: "go on", turnId: "turn-01-a" },
+    ]);
+  });
+
   test("an abort is one POST to the abort route, carrying the request id and the name only", async () => {
     const { transport, adapter } = await rig();
     expect(await adapter.controlTurn("conv-01", { act: "abort", requestId: ID, target: { kind: "turn", id: "turn-01-a" } })).toEqual({ kind: "ok", replayed: false });

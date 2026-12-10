@@ -8,7 +8,7 @@
 
 import { isAbsolute } from "node:path";
 
-import { type AgentStatus, type Ask, type AskField, type AskPushText, PANE_ACTION_ICONS, type PaneAction } from "../../types.ts";
+import { type AgentStatus, type Ask, type AskField, type AskPushText, PANE_ACTION_ICONS, type PaneAction, type WalkyOrigin } from "../../types.ts";
 import type { MuxPane, MuxSnapshot, MuxSpace, MuxTab } from "../types.ts";
 import {
   actionLabelOf,
@@ -895,7 +895,46 @@ export type DurableEvent =
       readonly reason?: string;
     }
   | { readonly type: "reset" }
-  | { readonly type: "synced" };
+  | { readonly type: "synced" }
+  | DurableMessageEvent;
+
+/**
+ * A walky message the program sends from one of its panes (fork, WIRE.md 7.17): the bridge sends it as that
+ * pane's agent, through the same checks a `collie walky send` from a terminal pane meets. `requestId` makes it
+ * one message: the bridge derives the message id from the program, the pane and it, so a replay sends nothing
+ * twice. The fields are read here for shape only; the walky reader checks them as it checks a socket send.
+ */
+export interface DurableMessageEvent {
+  readonly type: "message";
+  readonly requestId: string;
+  /** The address, or absent for a reply, which goes to the sender of `replyTo`. */
+  readonly to?: string;
+  readonly body: string;
+  readonly subject?: string;
+  readonly replyTo?: string;
+}
+
+/** The longest raw `message` body the reader keeps; the walky reader caps the cleaned body at 4,000 characters. */
+const MESSAGE_RAW_MAX = 32 * 1024;
+/** The longest `to`, `subject` or `replyTo` a `message` event may carry. */
+const MESSAGE_FIELD_MAX = 256;
+
+function messageField(value: Json | undefined): string | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  return isText(value) && value.length <= MESSAGE_FIELD_MAX ? value : null;
+}
+
+function readMessageEvent(value: JsonObject): DurableMessageEvent | null {
+  const requestId = idOf(value, "requestId");
+  const body = value.body;
+  if (requestId === null || !isText(body) || body.length === 0 || body.length > MESSAGE_RAW_MAX) return null;
+  const to = messageField(value.to);
+  const subject = messageField(value.subject);
+  const replyTo = messageField(value.replyTo);
+  if (to === null || subject === null || replyTo === null || (to === undefined && replyTo === undefined)) return null;
+  // An absent field reads `undefined`, as `ask-closed`'s optional fields do.
+  return { type: "message", requestId, body, to, subject, replyTo };
+}
 
 /** One `events` reply, after the id rule, cleaning and caps. */
 export interface DurableEventsReply {
@@ -1011,6 +1050,7 @@ function readEvent(value: Json): DurableEvent | null {
       reason: reason === "" ? undefined : reason,
     };
   }
+  if (type === "message") return readMessageEvent(value);
   // A reader ignores an event type it does not know (WIRE.md section 4).
   return null;
 }
@@ -1391,6 +1431,8 @@ export interface DurableControlBody {
   text?: string;
   /** A send only, and only when true: absent is the wire's default, a follow-up. */
   steer?: true;
+  /** A send only: the walky message it carries (fork, WIRE.md 7.17). */
+  walky?: WalkyOrigin;
   /** Exactly one of `turnId` and `askId`. */
   turnId?: string;
   askId?: string;

@@ -549,7 +549,9 @@ type SessionEvent =
   /** What follows replaces what the reader held for this pane (section 7.2). */
   | { type: "reset" }
   /** The history sent so far is complete. What follows is live. */
-  | { type: "synced" };
+  | { type: "synced" }
+  /** A WalkyTalky message the program sends from this pane (fork, section 7.17). */
+  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string };
 // An event `type` a reader does not know is ignored (section 2, point 8).
 
 interface EventsReply {
@@ -601,6 +603,8 @@ interface SendRequest {
   steer?: boolean;
   turnId?: string;
   askId?: string;
+  /** The walky message the text carries (fork, section 7.17). A reader that does not know it ignores it. */
+  walky?: { id: string; kind: "agent" | "operator" | "client"; from: { address: string | null; label: string; harness: string | null }; replyTo: string | null; subject?: string; body: string };
 }
 
 /** Exactly one of `turnId` and `askId`. */
@@ -1252,6 +1256,28 @@ the same item id, not a new item, and it is not a "stopped" line.
   The read-only view of a closed conversation reads the program, never the log. The log keeps its caps (the newest
   2000 items or 8 MiB a pane, 256 MiB for the machine, oldest first, one line in the bridge's log per deleted file),
   and the events reader saves its cursor beside it, so a bridge restart goes on where it stopped (section 8).
+
+### 7.17 WalkyTalky messages (fork)
+
+This section is an addition of the basepeak/collie fork ([ADR 0209](../../../.adr/0209-a-durable-agent-takes-a-walky-message-whole.md)).
+It changes nothing for a reader that does not know it: an unknown event type is ignored (section 4).
+
+- **In.** A walky message to a pane of the program reaches it as a send (section 7.4): the header line with the
+  sender's kind and mark, the body, and the closing line `[/walky-talky <id>]`, as one submitted text. The
+  program treats the body as a peer's words, never as its operator's. A send the program cannot take yet
+  (`not_free`) is held by the bridge and tried again under a new request id, for up to 60 minutes. The send
+  carries `walky` beside the text: the message id, the kind the bridge proved, the sender, `replyTo`, the
+  subject and the body alone, so the program can hand the body to its model as data.
+- **Out.** A program sends a walky message from a pane by appending a `message` event to that pane:
+  `requestId` (the id rule), `body` (1 to 4,000 characters after cleaning), `to` (an address as
+  `collie walky who` prints it) or `replyTo` (the id of a message the pane received), and an optional
+  `subject` (4 to 6 words). The bridge sends it as that pane's agent, through the checks a
+  `collie walky send` from a terminal pane meets: the address, the space border, the rate caps, and a
+  session with WalkyTalky turned off. The bridge derives the message id from the session, the pane and
+  `requestId`, so a replayed event sends one message. The program gets no receipt on the wire; a reply comes
+  in as a walky message.
+- A reset reply (section 7.2) need not carry `message` events again: a message the bridge missed while it
+  did not read the pane is not sent.
 
 ## 8. Restart and epoch
 

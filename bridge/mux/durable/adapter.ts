@@ -76,7 +76,7 @@ import {
   type DurableTransport,
   type DurableTransportKind,
 } from "./client.ts";
-import { DurableEventReader, type DurableEventSink, logKeyOf, tapUserItems } from "./events.ts";
+import { DurableEventReader, type DurableEventSink, logKeyOf, tapMessages, tapUserItems } from "./events.ts";
 import { DURABLE_LOGO_SVG } from "./logo.ts";
 import {
   askForWire,
@@ -107,6 +107,7 @@ import {
   type DurableActionBody,
   type DurableCloseBody,
   type DurableRenameBody,
+  type DurableMessageEvent,
   type DurableSnapshot,
   type ProtocolRange,
   type VersionRefusal,
@@ -405,6 +406,7 @@ export class DurableMux implements MuxAdapter {
   private kept: Held | null = null;
   /** Who hears of a `user` item that names a request id (M56 spec 14, the structured driver). */
   private readonly userItemListeners = new Set<(paneId: string, requestId: string) => void>();
+  private readonly messageListeners = new Set<(paneId: string, message: DurableMessageEvent) => void>();
   /** True while the last read was a dropped one whose layout is held for this interval (WIRE.md section 8.8). */
   private holding = false;
   private last: Reading | null = null;
@@ -439,7 +441,7 @@ export class DurableMux implements MuxAdapter {
     this.budget = DURABLE_BUDGETS[transport.kind ?? "socket"];
     this.watchDials = transport.kind === "https";
     this.watchCadenceMs = this.budget.idlePollMs;
-    const tapped = log === null ? null : tapUserItems(log, (key, requestId) => this.tookUserItem(key, requestId));
+    const tapped = log === null ? null : tapMessages(tapUserItems(log, (key, requestId) => this.tookUserItem(key, requestId)), (key, message) => this.tookMessage(key, message));
     this.events = tapped === null ? null : new DurableEventReader(transport, tapped, () => this.program(), this.budget.readTimeoutMs);
     this.logPath = log?.pathOf?.bind(log) ?? null;
   }
@@ -792,6 +794,23 @@ export class DurableMux implements MuxAdapter {
     return () => this.userItemListeners.delete(listener);
   }
 
+  /**
+   * Hear of every walky message the program sends from a pane (fork, WIRE.md 7.17), by the pane it comes from.
+   * Returns the call that stops it. Without a pane log nothing is ever heard.
+   */
+  onMessage(listener: (paneId: string, message: DurableMessageEvent) => void): () => void {
+    this.messageListeners.add(listener);
+    return () => this.messageListeners.delete(listener);
+  }
+
+  /** A `message` event came in under a log key: the pane of that key in the last layout sends it. */
+  private tookMessage(key: string, message: DurableMessageEvent): void {
+    if (this.messageListeners.size === 0) return;
+    const pane = this.kept?.snapshot.panes.find((candidate) => logKeyOf(candidate) === key);
+    if (pane === undefined) return;
+    for (const listener of this.messageListeners) listener(pane.id, message);
+  }
+
   /** A `user` item with a request id came in under a log key: the pane of that key in the last layout hears it. */
   private tookUserItem(key: string, requestId: string): void {
     if (this.userItemListeners.size === 0) return;
@@ -852,6 +871,7 @@ export class DurableMux implements MuxAdapter {
       if (request.act === "send") {
         sent.text = request.text;
         if (request.steer) sent.steer = true;
+        if (request.walky !== undefined) sent.walky = request.walky;
       }
       if (request.target.kind === "turn") sent.turnId = request.target.id;
       else sent.askId = request.target.id;
