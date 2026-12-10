@@ -1215,6 +1215,9 @@ the same item id, not a new item, and it is not a "stopped" line.
   item with the same `requestId` arrives. A program that does not know the id leaves it out; the phone then
   matches by the same text within 30 seconds. `requestId` follows the id rule (section 6). A program MAY
   write the `user` item first and add `requestId` in a later version of the same item.
+- A `user` line the program made itself, such as a scheduled prompt, has no `send` behind it and SHOULD
+  leave `requestId` out. The bridge reads a `requestId` only when it has the phone's request id shape
+  (`[A-Za-z0-9_-]`, 8 to 64 characters) and ignores any other id quietly.
 - Both fields are additive: an older adapter ignores them and draws each version as a finished reply, and
   the final version replaces them all.
 
