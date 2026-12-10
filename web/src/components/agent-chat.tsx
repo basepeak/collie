@@ -2611,7 +2611,7 @@ export function AgentChat({
         }
       : undefined,
   );
-  useShortcutHandler("pin_pane", agent !== undefined && !gridless ? () => togglePanePin({ pane: agent, pinned: pinMatcher(pins)(agent), herd }) : undefined);
+  useShortcutHandler("pin_pane", agent !== undefined ? () => togglePanePin({ pane: agent, pinned: pinMatcher(pins)(agent), herd }) : undefined);
   useShortcutHandler(
     "rename_pane",
     paneWrites && canRenamePane.capable
