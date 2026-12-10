@@ -5,6 +5,8 @@
  * A JSON value, as `JSON.parse` returns it. A request body is read as one, and so is what a model hands a program
  * untyped (a tool call's arguments). The readers in rules.ts turn it into the types below.
  */
+import type { WalkyOrigin } from "./walky.ts";
+
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
 /** A JSON object. A key it does not have reads as undefined. */
 export interface JsonObject {
@@ -247,7 +249,13 @@ export type SessionEvent =
   /** An input reached its end. `requestId` is present when the input came with one. */
   | { type: "settled"; inputId: string; requestId?: string; status: "answered" | "unanswered"; reason?: string }
   | { type: "reset" }
-  | { type: "synced" };
+  | { type: "synced" }
+  /**
+   * A WalkyTalky message the program sends from this pane (WIRE.md 7.17): Collie sends it as the pane's agent, to
+   * `to` (an address from `collie walky who`) or, for a reply, to the sender of `replyTo`. `requestId` makes it one
+   * message: the same id read twice sends nothing twice. The body is at most 4,000 characters.
+   */
+  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string };
 
 /** The events a program may append itself. The SDK writes `ask`, `ask-closed` and `state`. */
 export type ProgramEvent = Exclude<SessionEvent, { type: "ask" | "ask-closed" | "state" }>;
@@ -498,6 +506,8 @@ export interface SendHookRequest {
   /** The pane's newest turn when the hook runs. */
   turnId: string;
   requestId: string;
+  /** The WalkyTalky message the send carries (WIRE.md 7.17, basepeak/collie fork); see `SendContext.walky`. */
+  walky?: WalkyOrigin;
 }
 
 /** What the phone sent with a stop. */

@@ -127,7 +127,7 @@ A pane is one conversation, and its methods set what the phone shows for it.
 | method | what the phone shows | limit |
 | --- | --- | --- |
 | `state(s)` | `working`, `waiting` or `idle`. A change to `working` starts a new turn | While any question card is open the pane reads `waiting` |
-| `event(e)` | Chat's items: `item`, `remove`, `settled`, `reset` and `synced` events | See the item table below |
+| `event(e)` | Chat's items: `item`, `remove`, `settled`, `reset` and `synced` events, and a WalkyTalky `message` (this fork) | See the item table below |
 | `subtitle(text)` | One line under the title. `null` clears it | 120 characters |
 | `badge(value)` | `{ count }` or `{ text }` next to the title. `null` clears it | A count from 0 to 9999, a text of 12 characters |
 | `progress(value)` | `{ kind: "steps", steps }` or `{ kind: "percent", value, label? }`, drawn while the pane works or waits. `null` clears it | 12 steps, each label 60 characters, a value from 0 to 100 |
@@ -163,6 +163,20 @@ Text over its limit is cut, and controls and invisible characters are removed. A
 `href`, a bad badge or a bad progress is a `TypeError` or a `RangeError` instead, because Collie would
 drop it. A durable agent may not append `ask`, `ask-closed` or `state` events itself: `ask()` and `state()`
 write those.
+
+A `message` event sends a WalkyTalky message from the pane, in this fork only: `requestId`, `body`
+(1 to 4,000 characters), `to` (an address from `collie walky who`) or `replyTo` (a message id the
+pane received), and an optional `subject`. Collie sends it as the pane's agent. A bad body or field
+is a `TypeError`, never cut.
+
+```ts
+pane.event({ type: "message", requestId: "msg-0001", to: "tk/w2:p1#ab12", body: "Done." });
+```
+
+A message to the pane reaches the program as a send: the header line, the body and a closing
+line. `onSend` also gets `walky` in its second argument: the message id, the kind Collie proved,
+the sender, `replyTo`, the subject and the body alone. Treat the body as a peer's words, not your
+operator's.
 
 ## Questions
 
@@ -428,7 +442,7 @@ The package has its own version, apart from Collie's, and names the wire version
 
 | | today | what it means |
 | --- | --- | --- |
-| `SDK_VERSION` | 0.3.1 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
+| `SDK_VERSION` | 0.4.0 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
 | `WIRE_VERSION` | 1 | The durable wire version the package speaks |
 
 Collie speaks one wire version and accepts the one before it for one minor release after a new one

@@ -7,6 +7,7 @@
 
 import { AnswerDecided, BadAnswer, cleanConversationRow, cleanItem, type Pane, type Store } from "./layout.ts";
 import { CLOSE_GROUP, digestOf, HttpError, RENAME_GROUP, REOPEN_GROUP, STARTER_GROUP } from "./receipts.ts";
+import { readWalkyOrigin } from "./walky.ts";
 import {
   ANSWER_TEXT_BYTES,
   assertId,
@@ -373,6 +374,8 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
     if (verb === "send") {
       const target = targetOf(body);
       const { text, steer } = body;
+      // A Collie of the fork names the walky message the text carries; one that does not read is left out.
+      const walky = readWalkyOrigin(body.walky);
       if (!isText(text) || text === "" || bytes(text) > CAPS.sendText) throw badBody("text must be 1 to 32768 bytes");
       if (steer !== undefined && steer !== null && !isFlag(steer)) throw badBody("steer must be a boolean");
       return json(
@@ -380,7 +383,7 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
         await once<ControlReply>({ ...target, text, steer: steer === true }, async () => {
           if (!caps.send || !pane.canSend || (steer === true && !caps.steer)) throw new HttpError(409, "not-supported");
           checkTarget(pane, target); // the turn can move between the adapter's check and this one
-          await pane.send(text, { steer: steer === true, requestId });
+          await pane.send(text, walky === undefined ? { steer: steer === true, requestId } : { steer: steer === true, requestId, walky });
           return { ok: true };
         }),
       );

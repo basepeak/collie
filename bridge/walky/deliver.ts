@@ -22,6 +22,10 @@
 //      a hold goes out the pane is checked once more: another instance there never takes it.
 //      An `unknown` stays `unknown`, and is never sent again (CREW_PROTOCOL §10.3).
 //
+// A durable agent's pane (fork, .adr/0209) has no Send Protocol: its road is the program driver, the one a
+// phone send takes, and it gets every message whole (types.ts `formatProgram`), since it has no terminal to
+// run `collie walky inbox` in. Delivered, its inbox entry is read.
+//
 // Collie never answers a message and never answers a dialog with one (decision 6): the Send
 // Protocol refuses a send over a dialog, and the message waits in the inbox.
 
@@ -37,7 +41,7 @@ import { MEMBER_LIMIT, PAIR_LIMIT, pairKey, RateLimiter, senderKey } from "./rat
 import { HERE_FROM_PHONE, hereWithoutFolder, MEMBER_UNREACHABLE, OUT_OF_SCOPE, RefusalCounter, scopeEmpty, scopeIsMember, scopeTooWide, type RefusalCounts } from "./refusals.ts";
 import { seenHash, WalkySeen } from "./seen.ts";
 import { groupOfSpace, sameSpace, type WalkySpace } from "./space.ts";
-import { formatEnvelope, receiptReason, SEND_ID, RESTING, SENDER_OFF, WALKY_OFF, type BorderVerdict, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkyTarget, type WalkyVerified } from "./types.ts";
+import { formatEnvelope, formatProgram, receiptReason, SEND_ID, RESTING, SENDER_OFF, WALKY_OFF, type BorderVerdict, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkyTarget, type WalkyVerified } from "./types.ts";
 
 /**
  * How long a held send may wait before the message is left in the inbox only: one clock per message,
@@ -132,8 +136,13 @@ export interface WalkyPane {
    * when the bridge has none for it. A resting pane is read from it (see {@link isResting}).
    */
   readonly activeAt: number | null;
-  /** False when the session has no Send Protocol (no screen, or COLLIE_SEND_PROTOCOL=0). */
+  /** False when the session has no road in: no Send Protocol (no screen, or COLLIE_SEND_PROTOCOL=0) and no program driver. */
   readonly terminal: boolean;
+  /**
+   * True for a durable agent's pane (fork, .adr/0209): its road is the program driver, and it takes the message
+   * whole ({@link formatProgram}), since it has no terminal to run `collie walky inbox` in. Absent otherwise.
+   */
+  readonly program?: boolean;
   /** True when the session turned its walky talky off (M89, off.ts): no agent message goes in or out. */
   readonly off: boolean;
   /** The pane's space and its key (space.ts), under this bridge's member id: the border of an agent's message (M98, border.ts). */
@@ -1228,7 +1237,8 @@ export class WalkyDeliverer {
     this.deps.log.update(this.next(record, "accepted", undefined, sendId));
     let result: SendResult;
     try {
-      result = await this.deps.host.send(pane, sendId, formatEnvelope(message, record.receipt.via), { draftHolds: true, holdUntil: record.acceptedAt + HELD_LIMIT_MS, walky: message.id });
+      const text = pane.program === true ? formatProgram(message, record.receipt.via) : formatEnvelope(message, record.receipt.via);
+      result = await this.deps.host.send(pane, sendId, text, { draftHolds: true, holdUntil: record.acceptedAt + HELD_LIMIT_MS, walky: message.id });
     } catch (err) {
       result = { outcome: "unknown", reason: err instanceof Error ? err.message : String(err) };
     }
@@ -1317,7 +1327,8 @@ export class WalkyDeliverer {
       // The operator's body was typed: read, and so was a client's in the inline form. An agent's was not,
       // nor a client's nudge: it waits for `inbox <id>`.
       // A record from before instances names no inbox this log still writes: nothing to ack.
-      const typedWhole = message.kind === "operator" || (message.kind === "client" && message.inline === true);
+      // A durable agent's pane took it whole too (formatProgram), whatever the kind.
+      const typedWhole = message.kind === "operator" || (message.kind === "client" && message.inline === true) || this.isProgram(session, paneId);
       if (typedWhole && instance !== null) this.deps.log.ack(session, paneId, instance, [message.id]);
       return;
     }
@@ -1326,6 +1337,11 @@ export class WalkyDeliverer {
       return;
     }
     this.deps.log.update(this.next(record, "inbox-only", reasonOf(result), sendId));
+  }
+
+  /** Whether the pane is a durable agent's, which takes every message whole (.adr/0209). */
+  private isProgram(session: string, paneId: string): boolean {
+    return this.deps.host.panes().some((pane) => pane.session === session && pane.paneId === paneId && pane.program === true);
   }
 
   /** A hold's one clock ran out. The message stays in the inbox, unless the session turned off or the pane crossed the border meanwhile. */
