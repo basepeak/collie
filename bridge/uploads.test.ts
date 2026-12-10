@@ -2,13 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { basename } from "node:path";
 
 import {
+  docExtFromBytes,
   extFromName,
   filesToPrune,
   imageExtFromBytes,
   looksLikeText,
+  officeExt,
+  readZipNames,
   sweepUploads,
   uploadExt,
   uploadTooLarge,
+  zipDirectory,
+  zipEntryNames,
+  ZIP_DIR_MAX_BYTES,
   type UploadFs,
 } from "./uploads.ts";
 
@@ -130,6 +136,16 @@ describe("uploadExt", () => {
     expect(uploadExt("screenshot.txt", PNG_BYTES)).toBe("png");
   });
 
+  test("a PDF is taken by its %PDF- signature, whatever it is called", () => {
+    const pdf = new TextEncoder().encode("%PDF-1.7\n%\u00e2\u00e3\n");
+    expect(docExtFromBytes(pdf)).toBe("pdf");
+    expect(uploadExt("report.pdf", pdf)).toBe("pdf");
+    expect(uploadExt("scan", pdf)).toBe("pdf");
+    // A name alone is not a PDF: binary bytes under .pdf are refused.
+    expect(uploadExt("fake.pdf", NUL_BYTES)).toBeNull();
+    expect(docExtFromBytes(new TextEncoder().encode("%PDF"))).toBeNull();
+  });
+
   test("a shipped text extension with text bytes is accepted", () => {
     expect(uploadExt("notes.md", TEXT_BYTES)).toBe("md");
   });
@@ -235,5 +251,104 @@ describe("sweepUploads", () => {
     const removed = await sweepUploads("/uploads", TTL, now, fs);
     expect(removed).toEqual(["b.png"]);
     expect(unlinked).toEqual(["b.png"]);
+  });
+});
+
+// ── Office documents ─────────────────────────────────────────────────────────────────────────
+
+/** A stored (uncompressed) ZIP of these entries, built by hand: local headers, directory, end record. */
+function zip(entries: readonly (readonly [string, string])[], comment = ""): Uint8Array {
+  const enc = new TextEncoder();
+  const locals: number[] = [];
+  const central: number[] = [];
+  const u16 = (out: number[], v: number) => out.push(v & 0xff, (v >> 8) & 0xff);
+  const u32 = (out: number[], v: number) => out.push(v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff);
+  for (const [name, body] of entries) {
+    const n = enc.encode(name);
+    const b = enc.encode(body);
+    const offset = locals.length;
+    u32(locals, 0x04034b50); u16(locals, 20); u16(locals, 0); u16(locals, 0); u16(locals, 0); u16(locals, 0);
+    u32(locals, 0); u32(locals, b.length); u32(locals, b.length); u16(locals, n.length); u16(locals, 0);
+    locals.push(...n, ...b);
+    u32(central, 0x02014b50); u16(central, 20); u16(central, 20); u16(central, 0); u16(central, 0);
+    u16(central, 0); u16(central, 0); u32(central, 0); u32(central, b.length); u32(central, b.length);
+    u16(central, n.length); u16(central, 0); u16(central, 0); u16(central, 0); u16(central, 0);
+    u32(central, 0); u32(central, offset);
+    central.push(...n);
+  }
+  const c = enc.encode(comment);
+  const end: number[] = [];
+  u32(end, 0x06054b50); u16(end, 0); u16(end, 0); u16(end, entries.length); u16(end, entries.length);
+  u32(end, central.length); u32(end, locals.length); u16(end, c.length);
+  end.push(...c);
+  return Uint8Array.from([...locals, ...central, ...end]);
+}
+
+/** The accept decision as the upload handler runs it: head, then the directory when it is a ZIP. */
+async function accept(name: string, bytes: Uint8Array): Promise<string | null> {
+  const head = bytes.subarray(0, 4096);
+  const names = await readZipNames(new Blob([bytes.slice()]));
+  return uploadExt(name, head, [], names);
+}
+
+const ODF = (type: string) => zip([["mimetype", type], ["content.xml", "<office:document-content/>"], ["META-INF/manifest.xml", "<m/>"]]);
+const OOXML = (part: string) => zip([["[Content_Types].xml", "<Types/>"], ["_rels/.rels", "<r/>"], [part, "<x/>"]]);
+
+describe("Office documents", () => {
+  test("docx, xlsx and pptx are taken by their parts, whatever they are called", async () => {
+    expect(await accept("letter.docx", OOXML("word/document.xml"))).toBe("docx");
+    expect(await accept("sheet.xlsx", OOXML("xl/workbook.xml"))).toBe("xlsx");
+    expect(await accept("deck.pptx", OOXML("ppt/presentation.xml"))).toBe("pptx");
+    // The name does not decide: a workbook called .docx is saved as what it is.
+    expect(await accept("mislabelled.docx", OOXML("xl/workbook.xml"))).toBe("xlsx");
+    expect(await accept("no-name", OOXML("word/document.xml"))).toBe("docx");
+  });
+
+  test("odt, ods and odp are taken by their mimetype entry", async () => {
+    expect(await accept("a.odt", ODF("application/vnd.oasis.opendocument.text"))).toBe("odt");
+    expect(await accept("a.ods", ODF("application/vnd.oasis.opendocument.spreadsheet"))).toBe("ods");
+    expect(await accept("a.odp", ODF("application/vnd.oasis.opendocument.presentation"))).toBe("odp");
+  });
+
+  test("a renamed zip that is no document is refused", async () => {
+    const plain = zip([["photos/one.txt", "hello"], ["notes.md", "# hi"]]);
+    for (const name of ["archive.docx", "archive.xlsx", "archive.pptx", "archive.odt", "archive.md", "archive.zip"]) {
+      expect(await accept(name, plain)).toBeNull();
+    }
+    // Parts of two families at once is not one document.
+    expect(await accept("both.docx", zip([["[Content_Types].xml", "<T/>"], ["word/document.xml", "<x/>"], ["xl/workbook.xml", "<x/>"]]))).toBeNull();
+    // Office parts without [Content_Types].xml, and an ODF kind Collie does not take (a drawing).
+    expect(await accept("bare.docx", zip([["word/document.xml", "<x/>"]]))).toBeNull();
+    expect(await accept("a.odg", ODF("application/vnd.oasis.opendocument.graphics"))).toBeNull();
+    // The mimetype must be the first entry, as the format requires.
+    expect(await accept("late.odt", zip([["content.xml", "<c/>"], ["mimetype", "application/vnd.oasis.opendocument.text"]]))).toBeNull();
+  });
+
+  test("an archive with a comment still reads; a truncated one does not", async () => {
+    expect(await accept("c.docx", zip([["[Content_Types].xml", "<T/>"], ["word/document.xml", "<x/>"]], "made by a writer"))).toBe("docx");
+    const whole = OOXML("word/document.xml");
+    expect(await accept("cut.docx", whole.subarray(0, whole.length - 5))).toBeNull();
+  });
+
+  test("the directory read is capped, whatever the end record claims", () => {
+    const whole = OOXML("word/document.xml");
+    const tail = whole.slice();
+    const view = new DataView(tail.buffer);
+    const end = tail.length - 22;
+    expect(zipDirectory(tail, tail.length)).not.toBeNull();
+    view.setUint32(end + 12, ZIP_DIR_MAX_BYTES + 1, true);
+    expect(zipDirectory(tail, tail.length)).toBeNull();
+    // ZIP64 markers are refused rather than followed.
+    view.setUint32(end + 12, 0xffffffff, true);
+    expect(zipDirectory(tail, tail.length)).toBeNull();
+    // A directory said to start past the end record is refused.
+    const far = whole.slice();
+    new DataView(far.buffer).setUint32(end + 16, far.length, true);
+    expect(zipDirectory(far, far.length)).toBeNull();
+  });
+
+  test("a directory that runs short reads as nothing", () => {
+    expect(zipEntryNames(new Uint8Array(10), 1)).toBeNull();
+    expect(officeExt(new TextEncoder().encode("not a zip"), ["[Content_Types].xml", "word/document.xml"])).toBeNull();
   });
 });

@@ -92,6 +92,171 @@ export function imageExtFromBytes(head: Uint8Array): string | null {
   return null;
 }
 
+// ── Documents ─────────────────────────────────────────────────────────────────────────────────
+//
+// A PDF is binary, so the text path's veto refuses it, and it is not an image. It does have a
+// signature, `%PDF-` at byte 0, so it is taken the way an image is: by what its bytes say, whatever
+// it is called. Nothing here opens it; the agent reads it by path, as it reads every upload.
+
+/** The document formats Collie takes, as bare lowercase extensions. Published on `/api/config`. */
+export const DOC_EXTS: readonly string[] = ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp"];
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+
+/** The document extension implied by a file's leading bytes, or null. Pure — unit-tested. */
+export function docExtFromBytes(head: Uint8Array): string | null {
+  return matchesAt(head, 0, PDF_MAGIC) ? "pdf" : null;
+}
+
+// ── Office documents ─────────────────────────────────────────────────────────────────────────
+//
+// A docx, xlsx or pptx (Office Open XML) and an odt, ods or odp (OpenDocument) are ZIP archives, so
+// their first bytes say only "ZIP". What makes one a document is what the archive lists, so the
+// check reads the archive's central directory, the table of entry names at its end, and nothing
+// else. No entry is ever inflated: a zip bomb is only dangerous when something unpacks it, and the
+// directory is read under a fixed byte cap ({@link ZIP_DIR_MAX_BYTES}) whatever the archive claims.
+//
+// - Office Open XML: `[Content_Types].xml` plus entries under exactly one of `word/`, `xl/`, `ppt/`.
+// - OpenDocument: the first entry is `mimetype`, stored uncompressed, whose bytes name the kind
+//   (the format's own rule, ODF 1.2 part 3 §3.3), and the archive lists `content.xml`.
+//
+// Anything else that is a ZIP (a renamed `.zip`, a `.jar`, an `.epub`) is refused: it is binary,
+// so the text path's veto refuses it too.
+
+const ZIP_LOCAL = [0x50, 0x4b, 0x03, 0x04]; // "PK\x03\x04", a local file header
+const ZIP_EOCD = 0x06054b50; // end of central directory record
+const ZIP_CENTRAL = 0x02014b50; // central directory file header
+const ZIP_EOCD_BYTES = 22;
+/** How many trailing bytes hold the end record: its 22 bytes plus the longest archive comment. */
+export const ZIP_TAIL_BYTES = ZIP_EOCD_BYTES + 0xffff;
+/** The largest central directory read. An Office file's is a few kilobytes; more is not one. */
+export const ZIP_DIR_MAX_BYTES = 1024 * 1024;
+/** The most entries read from it. */
+export const ZIP_DIR_MAX_ENTRIES = 10_000;
+
+const OOXML_PARTS: readonly (readonly [string, string])[] = [
+  ["word/", "docx"],
+  ["xl/", "xlsx"],
+  ["ppt/", "pptx"],
+];
+
+const ODF_TYPES = new Map<string, string>([
+  ["application/vnd.oasis.opendocument.text", "odt"],
+  ["application/vnd.oasis.opendocument.spreadsheet", "ods"],
+  ["application/vnd.oasis.opendocument.presentation", "odp"],
+]);
+
+/** Whether a head of bytes starts like a ZIP archive. Pure. */
+export function looksLikeZip(head: Uint8Array): boolean {
+  return matchesAt(head, 0, ZIP_LOCAL);
+}
+
+/** Where the central directory lies, from the end record. */
+export interface ZipDirectory {
+  readonly offset: number;
+  readonly length: number;
+  readonly entries: number;
+}
+
+/**
+ * The central directory's place, read from the end record found in `tail`, the last bytes of a file
+ * of `size` bytes; null when there is no end record, the archive spans disks, uses ZIP64, or
+ * points outside the file or past the caps. Pure — unit-tested.
+ */
+export function zipDirectory(tail: Uint8Array, size: number): ZipDirectory | null {
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  const tailStart = size - tail.length;
+  for (let at = tail.length - ZIP_EOCD_BYTES; at >= 0; at--) {
+    if (view.getUint32(at, true) !== ZIP_EOCD) continue;
+    // The comment must run exactly to the end, or this is a stray signature inside it.
+    if (at + ZIP_EOCD_BYTES + view.getUint16(at + 20, true) !== tail.length) continue;
+    const disk = view.getUint16(at + 4, true);
+    const dirDisk = view.getUint16(at + 6, true);
+    const entries = view.getUint16(at + 10, true);
+    const length = view.getUint32(at + 12, true);
+    const offset = view.getUint32(at + 16, true);
+    if (disk !== 0 || dirDisk !== 0) return null;
+    if (entries === 0xffff || length === 0xffffffff || offset === 0xffffffff) return null;
+    if (entries === 0 || entries > ZIP_DIR_MAX_ENTRIES || length > ZIP_DIR_MAX_BYTES) return null;
+    if (offset + length > tailStart + at) return null;
+    return { offset, length, entries };
+  }
+  return null;
+}
+
+/**
+ * The entry names a central directory lists, or null when it does not read as one. Pure. Names are
+ * decoded as UTF-8; only the names are read, never the entries.
+ */
+export function zipEntryNames(dir: Uint8Array, entries: number): string[] | null {
+  const view = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+  const decoder = new TextDecoder();
+  const names: string[] = [];
+  let at = 0;
+  for (let i = 0; i < entries; i++) {
+    if (at + 46 > dir.length || view.getUint32(at, true) !== ZIP_CENTRAL) return null;
+    const nameLength = view.getUint16(at + 28, true);
+    const extraLength = view.getUint16(at + 30, true);
+    const commentLength = view.getUint16(at + 32, true);
+    const end = at + 46 + nameLength;
+    if (end > dir.length) return null;
+    names.push(decoder.decode(dir.subarray(at + 46, end)));
+    at = end + extraLength + commentLength;
+  }
+  return names;
+}
+
+/** The OpenDocument kind its first entry names: `mimetype`, stored, with the type as its bytes. */
+function odfExt(head: Uint8Array): string | null {
+  if (head.length < 30) return null;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const method = view.getUint16(8, true);
+  const length = view.getUint32(18, true);
+  const nameLength = view.getUint16(26, true);
+  const extraLength = view.getUint16(28, true);
+  const decoder = new TextDecoder();
+  if (method !== 0 || nameLength !== 8 || length > 100) return null;
+  if (decoder.decode(head.subarray(30, 38)) !== "mimetype") return null;
+  const start = 30 + nameLength + extraLength;
+  if (start + length > head.length) return null;
+  return ODF_TYPES.get(decoder.decode(head.subarray(start, start + length))) ?? null;
+}
+
+/**
+ * The Office extension a ZIP archive is, from its leading bytes and its entry names, or null when it
+ * is no document Collie takes. Pure — the whole decision, unit-tested.
+ */
+export function officeExt(head: Uint8Array, names: readonly string[]): string | null {
+  if (!looksLikeZip(head)) return null;
+  const listed = new Set(names);
+  if (listed.has("[Content_Types].xml")) {
+    const kinds = OOXML_PARTS.filter(([prefix]) => names.some((n) => n.startsWith(prefix)));
+    return kinds.length === 1 ? kinds[0]![1] : null;
+  }
+  if (listed.has("mimetype") && listed.has("content.xml")) return odfExt(head);
+  return null;
+}
+
+/** The slice of a Blob the directory read needs, so a test can hand a byte array. */
+export interface SizedBytes {
+  readonly size: number;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+}
+
+/**
+ * The entry names of a ZIP upload, read from its end record and central directory only, or null
+ * when it is not a readable ZIP. Reads at most {@link ZIP_TAIL_BYTES} plus
+ * {@link ZIP_DIR_MAX_BYTES}, whatever the file claims.
+ */
+export async function readZipNames(file: SizedBytes): Promise<string[] | null> {
+  const tailStart = Math.max(0, file.size - ZIP_TAIL_BYTES);
+  const tail = new Uint8Array(await file.slice(tailStart, file.size).arrayBuffer());
+  const dir = zipDirectory(tail, file.size);
+  if (dir === null) return null;
+  const bytes = new Uint8Array(await file.slice(dir.offset, dir.offset + dir.length).arrayBuffer());
+  return zipEntryNames(bytes, dir.entries);
+}
+
 // ── Text attachments ─────────────────────────────────────────────────────────────────────────
 //
 // An image is identified by its BYTES, because every format we take has a signature and a lie about
@@ -151,6 +316,9 @@ export function extFromName(name: string): string | null {
  * to refuse it. Bytes first (an image is what its signature says, whatever it is called), then the
  * name against the text allow-list with the bytes as a veto.
  *
+ * `zipNames` is the entry list {@link readZipNames} read when the head is a ZIP: an Office
+ * document is taken by what its archive lists, whatever it is called.
+ *
  * `extraExts` is the operator's own additions, already normalised by `bridge/config.ts`. They join
  * the TEXT half only — an install cannot teach Collie a new *binary* format this way, because there
  * would be no signature to check it against.
@@ -159,9 +327,12 @@ export function uploadExt(
   name: string,
   head: Uint8Array,
   extraExts: readonly string[] = [],
+  zipNames: readonly string[] | null = null,
 ): string | null {
   const image = imageExtFromBytes(head);
   if (image !== null) return image;
+  const doc = docExtFromBytes(head) ?? (zipNames === null ? null : officeExt(head, zipNames));
+  if (doc !== null) return doc;
   const claimed = extFromName(name);
   if (claimed === null) return null;
   if (!TEXT_EXTS.includes(claimed) && !extraExts.includes(claimed)) return null;
