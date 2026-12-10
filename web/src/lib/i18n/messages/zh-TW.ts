@@ -1029,6 +1029,8 @@ export const zhTW: Dictionary = {
   "durable.composer.stop": "停止",
   "durable.composer.stopAria": "停止正在執行的回合",
   "durable.composer.sent": "已傳送",
+  "durable.attach.tooMany": "每則訊息最多 4 個檔案。",
+  "durable.attach.notHere": "檔案只能傳給本機上的持久代理。",
   "durable.composer.moved": "對話已繼續進行。您的文字仍在此處。請閱讀新回合，然後再次傳送。",
   "durable.composer.older": "此機器執行較舊版本的 Collie，無法在此接收訊息。請更新該機器。",
   "durable.composer.unknown": "無法確認訊息是否已送達。再次傳送以重試一次。",

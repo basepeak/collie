@@ -5,9 +5,10 @@
 // It runs before every act (answer, send, abort, action, rename, close, reopen and starter) and throws, or rejects
 // with, 403 `caller-refused`. Reads never call it.
 
-import { AnswerDecided, BadAnswer, cleanConversationRow, cleanItem, type Pane, type Store } from "./layout.ts";
+import { AnswerDecided, BadAnswer, cleanConversationRow, cleanItem, type Pane, type SendContext, type Store } from "./layout.ts";
 import { CLOSE_GROUP, digestOf, HttpError, RENAME_GROUP, REOPEN_GROUP, STARTER_GROUP } from "./receipts.ts";
 import { readWalkyOrigin } from "./walky.ts";
+import { readAttachments, SEND_BODY_MAX } from "./attachments.ts";
 import {
   ANSWER_TEXT_BYTES,
   assertId,
@@ -76,8 +77,11 @@ type ReplyBody = Hello | Snapshot | EventsReply | Problem | AnswerReply | Contro
 const json = (status: number, body: ReplyBody, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
-/** A body is one JSON object. Over 64 KiB is 413: the rest is read and dropped so the client sees the answer. */
-async function readBody(request: Request): Promise<JsonObject> {
+/**
+ * A body is one JSON object. Over 64 KiB is 413 (`max`: a send may carry attachments, up to {@link SEND_BODY_MAX}):
+ * the rest is read and dropped so the client sees the answer.
+ */
+async function readBody(request: Request, max: number = CAPS.body): Promise<JsonObject> {
   let size = 0;
   const chunks: Uint8Array[] = [];
   if (request.body) {
@@ -86,10 +90,10 @@ async function readBody(request: Request): Promise<JsonObject> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size <= CAPS.body) chunks.push(value);
+      if (size <= max) chunks.push(value);
     }
   }
-  if (size > CAPS.body) throw new HttpError(413, "too-large");
+  if (size > max) throw new HttpError(413, "too-large");
   if (size === 0) return {};
   const all = new Uint8Array(size);
   let at = 0;
@@ -334,7 +338,9 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
     }
 
     await call.refuseAct?.();
-    const body = await readBody(request);
+    const body = await readBody(request, verb === "send" && caps.attachments ? SEND_BODY_MAX : CAPS.body);
+    // Only attachments buy the larger body: a send without them keeps the 64 KiB rule.
+    if (verb === "send" && body.attachments === undefined && bytes(JSON.stringify(body)) > CAPS.body) throw new HttpError(413, "too-large");
     const requestId = idField(body, "requestId");
     // The receipt is bound to the payload: the same id with another pane, ask, revision, option, note, turn or text is 409.
     const once = <T extends object>(payload: JsonObject, act: () => Promise<T>) => store.receipts.run(requestId, digestOf({ verb, pane: pane.id, ...payload }), act, pane.id);
@@ -376,14 +382,20 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
       const { text, steer } = body;
       // A Collie of the fork names the walky message the text carries; one that does not read is left out.
       const walky = readWalkyOrigin(body.walky);
+      // The photos and files (fork, WIRE.md 7.18): taken only by a program that declares the cap; a list that does not read is 400.
+      const attachments = caps.attachments ? readAttachments(body.attachments) : undefined;
+      if (attachments === null) throw badBody("attachments must be at most 4 files, each with a name, a type, a size and a path");
       if (!isText(text) || text === "" || bytes(text) > CAPS.sendText) throw badBody("text must be 1 to 32768 bytes");
       if (steer !== undefined && steer !== null && !isFlag(steer)) throw badBody("steer must be a boolean");
       return json(
         200,
-        await once<ControlReply>({ ...target, text, steer: steer === true }, async () => {
+        await once<ControlReply>({ ...target, text, steer: steer === true, files: (attachments ?? []).map((a) => a.path) }, async () => {
           if (!caps.send || !pane.canSend || (steer === true && !caps.steer)) throw new HttpError(409, "not-supported");
           checkTarget(pane, target); // the turn can move between the adapter's check and this one
-          await pane.send(text, walky === undefined ? { steer: steer === true, requestId } : { steer: steer === true, requestId, walky });
+          const context: SendContext = { steer: steer === true, requestId };
+          if (walky !== undefined) context.walky = walky;
+          if (attachments !== undefined) context.attachments = attachments;
+          await pane.send(text, context);
           return { ok: true };
         }),
       );

@@ -6,6 +6,7 @@
  * untyped (a tool call's arguments). The readers in rules.ts turn it into the types below.
  */
 import type { WalkyOrigin } from "./walky.ts";
+import type { Attachment } from "./attachments.ts";
 
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
 /** A JSON object. A key it does not have reads as undefined. */
@@ -50,6 +51,8 @@ export interface Caps {
   history?: boolean;
   /** It puts a closed conversation back into its layout when the phone asks (WIRE.md 7.16). */
   reopen?: boolean;
+  /** It takes photos and files with a send (WIRE.md 7.18, basepeak/collie fork). */
+  attachments?: boolean;
   /** Always false in version 1. */
   terminal?: boolean;
 }
@@ -508,6 +511,8 @@ export interface SendHookRequest {
   requestId: string;
   /** The WalkyTalky message the send carries (WIRE.md 7.17, basepeak/collie fork); see `SendContext.walky`. */
   walky?: WalkyOrigin;
+  /** The photos and files the send carries (WIRE.md 7.18, basepeak/collie fork); see `SendContext.attachments`. */
+  attachments?: Attachment[];
 }
 
 /** What the phone sent with a stop. */
