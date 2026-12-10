@@ -520,7 +520,7 @@ export const zhTW: Dictionary = {
   "composer.destructive.confirmOnHost": "破壞性操作：{host} 上的 {reason}。再次點擊「傳送」以確認",
   "composer.upload.success": "檔案已附加",
   "composer.upload.tooLarge": "檔案超過此 collie 的 {max} MB 大小限制。",
-  "composer.upload.badType": "Collie 無法附加 {name}。",
+  "composer.upload.badType": "Collie 不接受此類檔案：{name}",
   "composer.imageEdit.title": "編輯圖片",
   "composer.imageEdit.confirm": "使用這張圖片",
   "composer.imageEdit.cancel": "取消",

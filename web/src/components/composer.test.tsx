@@ -2882,7 +2882,7 @@ describe("Composer — attachment limits published by this bridge", () => {
     const fileInput = screen.getByTestId("attach-files") as HTMLInputElement;
     fireEvent.change(fileInput, { target: { files: [file] } });
 
-    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("Collie can't attach app.rb."));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("Collie doesn't accept this type of file: app.rb."));
     expect(uploadCalls).toBe(0);
   });
 });

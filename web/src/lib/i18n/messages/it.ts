@@ -492,7 +492,7 @@ export const it: Dictionary = {
   "composer.destructive.confirmOnHost": "Distruttivo: {reason} su {host}, tocca di nuovo Invia per confermare",
   "composer.upload.success": "File allegato",
   "composer.upload.tooLarge": "Questo file supera {max} MB, il limite su questo collie.",
-  "composer.upload.badType": "Collie non può allegare {name}.",
+  "composer.upload.badType": "Collie non accetta questo tipo di file: {name}.",
   "composer.imageEdit.title": "Modifica immagine",
   "composer.imageEdit.confirm": "Usa questa immagine",
   "composer.imageEdit.cancel": "Annulla",

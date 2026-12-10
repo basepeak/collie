@@ -488,7 +488,7 @@ export const pt: Dictionary = {
   "composer.destructive.confirmOnHost": "Destrutivo: {reason} em {host}. Toque em Enviar de novo para confirmar",
   "composer.upload.success": "Arquivo anexado",
   "composer.upload.tooLarge": "Esse arquivo é maior que {max} MB, o limite neste collie.",
-  "composer.upload.badType": "O Collie não pode anexar {name}.",
+  "composer.upload.badType": "O Collie não aceita este tipo de arquivo: {name}.",
   "composer.imageEdit.title": "Editar imagem",
   "composer.imageEdit.confirm": "Usar esta imagem",
   "composer.imageEdit.cancel": "Cancelar",
