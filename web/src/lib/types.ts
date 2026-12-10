@@ -2825,6 +2825,8 @@ export interface UploadCapability {
   maxBytes: number;
   /** Image extensions accepted, bare and lowercase. The bridge sniffs these from the bytes. */
   imageTypes: string[];
+  /** Document extensions accepted (`pdf` and the Office formats), sniffed from the bytes. Absent on an older bridge. */
+  docTypes?: string[];
   /** Text extensions accepted, bare and lowercase. The bridge takes these from the name. */
   textTypes: string[];
 }

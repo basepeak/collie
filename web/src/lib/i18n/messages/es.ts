@@ -546,7 +546,7 @@ export const es: Dictionary = {
     "Acción destructiva: {reason} en {host}. Pulsa Enviar de nuevo para confirmar.",
   "composer.upload.success": "Archivo adjuntado",
   "composer.upload.tooLarge": "El archivo supera los {max} MB, el límite en este collie.",
-  "composer.upload.badType": "Collie no puede adjuntar {name}.",
+  "composer.upload.badType": "Collie no acepta este tipo de archivo: {name}.",
   "composer.imageEdit.title": "Editar imagen",
   "composer.imageEdit.confirm": "Usar esta imagen",
   "composer.imageEdit.cancel": "Cancelar",
