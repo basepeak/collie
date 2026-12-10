@@ -42,7 +42,7 @@ import { isLostLatched, type ReadFailureKind, strikeHolds } from "@/lib/connecti
 import { markLive as markPaneLive, markSavedCopy } from "@/lib/liveness";
 import { paneGridOf, settleSessionCapabilities } from "@/lib/mux-capability";
 import { ambientSpaces, findPane } from "@/lib/hosts";
-import { noteSessionCards } from "@/lib/session-cards";
+import { getSessionCard, isProgramSession, noteSessionCards } from "@/lib/session-cards";
 import { syncHill } from "@/lib/hill/store";
 import { syncAgentViews } from "@/lib/agent-view/store";
 import {
@@ -115,6 +115,18 @@ export const PANE_ROUTE_ID = "pane";
 // Free consequence worth naming: because the host rides in the URL, a host switch changes the URL,
 // so the nav-vs-revalidate discriminator below already classifies it as a NAVIGATION — the offline
 // fast path is correct for it without a special case.
+/**
+ * The scope the LISTS read (fork). Inside a durable agent's conversation the address names the agent's session,
+ * and reading that session would narrow the Dashboard, the switcher and the sidebar to its one group. The
+ * machine's default view carries the durable rows beside the terminal ones (bridge/server.ts), so the lists read
+ * that instead, and opening the Inbox never moves the person's group. A terminal session's pane keeps its own
+ * session, as before. The pane itself is always read under its own address (`paneLoader`).
+ */
+export function listScope(scope: Scope, url: string | undefined): Scope {
+  if (!isPaneUrl(url) || scope.session === undefined || !isProgramSession(getSessionCard(scope))) return scope;
+  return internScope({ host: scope.host });
+}
+
 function scopeFromRequest(request?: Request): Scope {
   // Interned, so `data.scope` keeps a STABLE identity across revalidations — it replaces a plain
   // string in React dep arrays and in identity compares, and must not churn on every poll.
@@ -515,7 +527,7 @@ async function staleHome(scope: Scope, viewAll: boolean): Promise<HomeData> {
 }
 
 export async function rootLoader({ request }: { request?: Request } = {}): Promise<HomeData> {
-  const scope = scopeFromRequest(request);
+  const scope = listScope(scopeFromRequest(request), request?.url);
   // The BREADTH, read off the same URL as the address and kept beside it rather than inside it. It
   // is a home-view concept only: no other loader reads it, and nothing downstream may put it in a
   // pane URL (lib/scope.ts ALL_PARAM).
