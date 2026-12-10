@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { setLaunch, useLaunch } from "@/lib/launch-pane";
+import { panePath } from "@/lib/nav";
 import { Icon } from "@/components/icons/icon";
 
 import { BottomSheet } from "@/components/ui/sheet";
@@ -319,6 +321,9 @@ export function PaneActionsSheet({
   // on every door (lib/pins.ts).
   const pins = usePins();
   const pinned = pane !== null && pinMatcher(pins)(pane);
+  // The session a cold start opens on this device (fork, lib/launch-pane.ts), and this pane's own path.
+  const launch = useLaunch();
+  const launchPath = pane === null ? null : panePath(pane.paneId, scope);
   // A list can refresh after a 409 while the sheet still holds the pane from the long press.
   const currentPane = pane === null || herd === NO_HERD
     ? pane
@@ -745,6 +750,19 @@ export function PaneActionsSheet({
             label={pinned ? t("paneActions.unpin.label") : t("paneActions.pin.label")}
             onClick={togglePin}
           />
+          )}
+          {/* Fork: the session a cold start opens (lib/launch-pane.ts), right under Pin. */}
+          {menu.includes("pin") && launchPath !== null && (
+            <ActionRow
+              icon={<Icon name="launch" className="size-4 shrink-0 text-muted-foreground" />}
+              label={launchPath === launch ? t("paneActions.launch.off") : t("paneActions.launch.on")}
+              onClick={() => {
+                onClose();
+                const on = launchPath !== launch;
+                setLaunch(on ? launchPath : null);
+                setStatus(on ? t("paneActions.launch.onDone") : t("paneActions.launch.offDone"), "success");
+              }}
+            />
           )}
           {/* Report a problem trails Pin, so no row the operator knows moves when it appears.
               Close-then-act, for the reason the find row states. */}

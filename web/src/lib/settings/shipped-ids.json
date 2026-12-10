@@ -118,6 +118,7 @@
   "notifications.push",
   "notifications.pushWords",
   "pane.hooks",
+  "pane.openOnLaunch",
   "pane.ownColours",
   "pane.pinToTop",
   "pane.recentSends",
