@@ -488,7 +488,7 @@ export const tr: Dictionary = {
   "composer.destructive.confirmOnHost": "{host} üzerinde yıkıcı: {reason}. Onaylamak için Gönder'e tekrar dokunun",
   "composer.upload.success": "Dosya eklendi",
   "composer.upload.tooLarge": "Bu dosya, bu collie sınır olan {max} MB boyutundan daha büyük.",
-  "composer.upload.badType": "Collie {name} öğesini ekleyemiyor.",
+  "composer.upload.badType": "Collie bu dosya türünü kabul etmiyor: {name}.",
   "composer.imageEdit.title": "Görseli düzenle",
   "composer.imageEdit.confirm": "Bu görseli kullan",
   "composer.imageEdit.cancel": "Vazgeç",
