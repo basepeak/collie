@@ -353,6 +353,10 @@ export default defineConfig({
         // orphans every home-screen icon.
         start_url: "./",
         scope: "./",
+        // Fork: a long-press on the installed icon opens the session this device set with Open on launch
+        // (web/src/lib/launch-pane.ts reads `?launch=1` at boot; with none set it is the Dashboard). The URL is
+        // fixed, so the manifest stays the same for every device.
+        shortcuts: [{ name: "Open launch session", short_name: "Launch session", url: "./?launch=1" }],
         display: "standalone",
         // Not locked to portrait: the manifest was the only thing stopping an installed Collie from
         // rotating on a tablet. Every route lays out as a centred column rather than a fluid sheet —

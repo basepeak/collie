@@ -104,6 +104,7 @@ is written `prefix+<key>`. A key inside a mode is a bare key.
 | `answer_next_ask` | `prefix+a` | General | Opens the next ask that waits for your answer, or, when every ask has an answer marked, the Send sheet of the first session with marks. It works on every screen while Asks is on and an ask is open. | [Asks](terminology.md#asks) |
 | `switch_pane` | - | Navigation | Opens the list of panes to switch to. On a narrow screen that is the Switch pane sheet, on a large screen the sidebar. | [Pane](terminology.md#pane) |
 | `open_dashboard` | `prefix+q` | Navigation | Goes to the dashboard. | - |
+| `open_launch` | `prefix+e` | Navigation | Opens the session this device opens on launch (this fork). | - |
 | `new_space` | `prefix+shift+n` | Navigation | Opens the New page, to start a new space. | [Space](terminology.md#space) |
 | `new_agent` | - | Navigation | Opens the New page, as the New button does. | - |
 | `rename_space` | - | Navigation | Renames the space you are in, on its page or, on a large screen, in the session view, where its multiplexer takes a rename. | [Space](terminology.md#space) |
