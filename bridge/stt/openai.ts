@@ -9,6 +9,8 @@ import {
   type SttStatus,
 } from "./provider.ts";
 import { MAX_PROVIDER_RESPONSE_BYTES, parseTranscript, readCapped } from "./transcript.ts";
+import { jsonRecord, jsonStringField } from "./json.ts";
+import type { JsonValue } from "../json.ts";
 
 // ── THE OPENAI-COMPATIBLE PROVIDER ───────────────────────────────────────────────────────────
 //
@@ -71,16 +73,17 @@ export function createOpenAiSttProvider(
     async transcribe(input: SttAudio, signal?: AbortSignal): Promise<SttResult> {
       // One lifecycle owns both headers and the capped response body, under OpenAI's existing policy.
       const deadline = createSttDeadline(signal, timeoutMs);
-      try {
+      /** One request to the endpoint: `language` pins one; `verbose` asks for the detected language back. */
+      const ask = async (language: string | undefined, verbose: boolean): Promise<string> => {
         deadline.throwIfAborted();
         const form = new FormData();
         form.append("file", new File([input.audio], input.filename, { type: input.mimeType }));
         form.append("model", settings.model);
-        form.append("response_format", "json");
+        form.append("response_format", verbose ? "verbose_json" : "json");
         // Sent only when the operator named one. An ABSENT field is auto-detect, which is the right
         // default for somebody who mixes two languages in a sentence; a present one is the fix for the
         // opposite complaint — a short clip in an accented voice coming back in a language nobody spoke.
-        if (settings.language !== undefined) form.append("language", settings.language);
+        if (language !== undefined) form.append("language", language);
 
         const response = await deadline.wait(
           doFetch(endpoint, {
@@ -111,7 +114,18 @@ export function createOpenAiSttProvider(
             `the transcription service answered ${response.status} for ${container}`,
           );
         }
-        return { text: parseTranscript(body) };
+        return body;
+      };
+      try {
+        const list = settings.languages;
+        if (list === undefined || list.length < 2) return { text: parseTranscript(await ask(settings.language, false)) };
+        // The operator speaks the languages in `list`. Detect first; a transcript in another language,
+        // or one the endpoint does not label, is the short-clip guess this list exists to end: ask again in
+        // the first language. A second call only on a miss.
+        const detected = await ask(undefined, true);
+        const said = detectedLanguage(detected);
+        if (said !== null && list.includes(said)) return { text: parseTranscript(detected) };
+        return { text: parseTranscript(await ask(list[0], false)) };
       } catch (err) {
         // Fetch and stream reads reject with generic abort errors. The owned lifecycle retains the
         // caller-cancellation versus timeout distinction before any generic classification.
@@ -123,4 +137,36 @@ export function createOpenAiSttProvider(
       }
     },
   };
+}
+
+/** Language names a `verbose_json` answer may use, as ISO-639-1 (OpenAI names the language, others give the code). */
+const LANGUAGE_NAMES = new Map<string, string>([
+  ["english", "en"],
+  ["german", "de"],
+  ["french", "fr"],
+  ["spanish", "es"],
+  ["italian", "it"],
+  ["portuguese", "pt"],
+  ["dutch", "nl"],
+  ["turkish", "tr"],
+  ["russian", "ru"],
+  ["polish", "pl"],
+  ["japanese", "ja"],
+  ["korean", "ko"],
+  ["chinese", "zh"],
+]);
+
+/** The language a `verbose_json` answer names, as ISO-639-1, or null when it names none this reader knows. */
+export function detectedLanguage(body: string): string | null {
+  let parsed: JsonValue;
+  try {
+    // SAFETY: `JSON.parse` output IS a JsonValue by construction; only the `language` string is read below.
+    parsed = JSON.parse(body) as JsonValue;
+  } catch {
+    return null;
+  }
+  const raw = jsonStringField(jsonRecord(parsed)?.language)?.trim().toLowerCase();
+  if (raw === undefined || raw === "") return null;
+  if (/^[a-z]{2}(?:[-_][a-z0-9]{2,8})?$/u.test(raw)) return raw.slice(0, 2);
+  return LANGUAGE_NAMES.get(raw) ?? null;
 }
