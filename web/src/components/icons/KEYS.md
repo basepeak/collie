@@ -6,7 +6,7 @@ Every glyph the app draws is named by what it means. A theme's `glyphs` picks th
 them (ADR 0137). A family with no fitting glyph for a key draws the lucide one, shown as `(lucide)`.
 Phosphor's three sets share one map; the fill and duotone files add `-fill` and `-duotone`.
 
-354 keys.
+355 keys.
 
 Phosphor Fill draws these keys in the regular weight, so a cross stays a cross and an empty or
 not-started state stays empty: `action-check`, `action-x`, `answered`, `clear`, `close`, `confirm`, `copied`, `copy-failed`, `decision-dismissed`, `dismiss`, `done`, `mod-icon-check`, `mod-icon-x`, `mod-step-done`, `mod-step-failed`, `mod-step-todo`, `ok`, `plan-done`, `plan-pending`, `remove`, `selected`, `sent-ok`, `update-step-done`, `update-step-failed`, `update-step-skipped`, `voice-setup`, `zoom-out`.
@@ -205,6 +205,7 @@ These keys are solid in every set: `Icon` fills the lucide and iconoir glyph, an
 | `pane-nav-left` | pane navigation left | `ArrowLeft` | `arrow-left` | `arrow-left` |
 | `pane-nav-right` | pane navigation right | `ArrowRight` | `arrow-right` | `arrow-right` |
 | `pane-nav-up` | pane navigation up | `ArrowUp` | `arrow-up` | `arrow-up` |
+| `pane-toggle` | jump between the assistant and the last agent pane | `ArrowRightLeft` | `arrows-left-right` | `input-output` |
 | `recommended` | the option the poster recommends | `Star` | `star` | `star` |
 | `reopen` | reopen a closed conversation | `RotateCcw` | `arrow-counter-clockwise` | `undo-circle` |
 | `settings` | settings | `Settings` | `gear` | `settings` |

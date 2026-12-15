@@ -105,6 +105,7 @@ is written `prefix+<key>`. A key inside a mode is a bare key.
 | `switch_pane` | - | Navigation | Opens the list of panes to switch to. On a narrow screen that is the Switch pane sheet, on a large screen the sidebar. | [Pane](terminology.md#pane) |
 | `open_dashboard` | `prefix+q` | Navigation | Goes to the dashboard. | - |
 | `open_launch` | `prefix+e` | Navigation | Opens the session this device opens on launch (this fork). | - |
+| `pane_toggle` | `prefix+d` | Navigation | From an agent, opens the assistant; from the assistant, goes back to the agent opened last (this fork). | - |
 | `new_space` | `prefix+shift+n` | Navigation | Opens the New page, to start a new space. | [Space](terminology.md#space) |
 | `new_agent` | - | Navigation | Opens the New page, as the New button does. | - |
 | `rename_space` | - | Navigation | Renames the space you are in, on its page or, on a large screen, in the session view, where its multiplexer takes a rename. | [Space](terminology.md#space) |
