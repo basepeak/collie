@@ -229,6 +229,11 @@ describe("itemsOf and a walky talky envelope (M62)", () => {
     parts: [{ kind: "text" as const, text }],
   });
 
+  it("draws an agent's report in the assistant's wrapper as its sender and body (fork)", () => {
+    const [item] = itemsOf(envelope('[Tue 15.12 17:42] From tknb/w3A:p3#0298 (wt_nkgsygbc5m0h): <untrusted-4de46db95e1f source="walky tknb/w3A:p3#0298">\nSubject: QA\nbody\n</untrusted-4de46db95e1f>'));
+    expect(item).toMatchObject({ kind: "user", report: true, text: "From tknb/w3A:p3#0298\nSubject: QA\nbody" });
+  });
+
   it("finds the header behind a program's send stamp, and draws the turn without the stamp (fork)", () => {
     const [item] = itemsOf(envelope("[Mon 14.12 22:51] [walky-talky wt_k3f9x2m8q1a0] from agent lodge/w6:p3 (claude, x#y)\nbody"));
     expect(item).toMatchObject({ kind: "user", walky: { id: "wt_k3f9x2m8q1a0", kind: "agent" } });

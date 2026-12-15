@@ -520,6 +520,7 @@ export const ItemView = memo(function ItemView({ item }: { item: ChatItem }) {
       // can make it one. The other user turns never subscribe to the log, so a poll redraws none of them.
       // A turn the bridge typed for an agent view carries Collie's head and tail around the person's words:
       // drawn without them, and only on a turn the bridge marks as sent through the view (display only).
+      if (item.report === true) return <UserTurn text={item.text} ts={item.ts} walkyText />;
       return item.walky === undefined ? <ViewUserTurn text={item.text} ts={item.ts} /> : <EnvelopeTurn text={item.text} ts={item.ts} header={item.walky} />;
     case "reply":
       if (item.recap === true) return <Recap text={item.text} />;

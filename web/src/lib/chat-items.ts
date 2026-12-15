@@ -14,6 +14,7 @@
 
 import type { ToolCall, TranscriptEntry, TranscriptPart } from "./types";
 import { withoutWalkyCloser } from "./closing-marks";
+import { parseReportTurn } from "./report-turn";
 import { withoutSendStamp } from "./send-stamp";
 import { firstLine, parseEnvelopeHeader, type EnvelopeHeader } from "./walky";
 
@@ -46,7 +47,8 @@ export type ChatItem =
   // is matched to it and replaced (lib/durable-pending.ts).
   // `walky`: the turn's first line is a walky talky envelope header (lib/walky.ts). A CLAIM, not a fact:
   // the card draws only when the pane's own log holds the id (components/walky-card.tsx).
-  | { id: string; ts?: string; kind: "user"; text: string; requestId?: string; walky?: EnvelopeHeader }
+  // `report` (fork): an agent's report the assistant wrapped for its model, drawn as its sender and body.
+  | { id: string; ts?: string; kind: "user"; text: string; requestId?: string; walky?: EnvelopeHeader; report?: true }
   // `partial`: the program is still writing this text and will write it again under the same id (a durable pane,
   // WIRE.md 7.15). The card draws a cursor at its end until the flag goes.
   // `recap`: the harness wrote this to the person as a recap of the session when they came back to it.
@@ -180,11 +182,16 @@ export function itemsOf(entry: TranscriptEntry, showCompactions = false): ChatIt
         if (said === "user") {
           // Fork: a program may start each input with its send time for the model (`[Tue 15.12 11:15] `); the turn
           // already shows its time, so the stamp is not drawn, and a WalkyTalky header behind it is still found.
-          const raw = firstText ? withoutSendStamp(part.text) : part.text;
+          const stamped = firstText ? withoutSendStamp(part.text) : part.text;
+          // Fork: an agent's report in the assistant's own wrapper reads as "From <address>" and its body; the address
+          // becomes a chip that opens the sender's session (`walkyText`).
+          const report = firstText ? parseReportTurn(stamped) : null;
+          const raw = report === null ? stamped : `From ${report.from}\n${report.body}`;
           const header = firstText ? parseEnvelopeHeader(firstLine(raw)) : null;
           // A typed WalkyTalky message ends with its closing line (closing marks, step 2); the turn shows it without.
           const text = header === null ? raw : withoutWalkyCloser(raw, header.id);
           const item: ChatItem = { id, ts, kind: said, text, ...asked };
+          if (report !== null) item.report = true;
           if (header !== null) item.walky = header;
           firstText = false;
           items.push(item);
