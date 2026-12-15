@@ -1156,7 +1156,7 @@ export function SessionStream({
             className={rhythm === "" ? blockBox(index, blocks.length) : `${blockBox(index, blocks.length)} ${rhythm}`}
           >
             {opensRun && <AgentHead agent={agent} ts={first.ts} />}
-            {drawn ? <ItemView item={group[0]!} /> : isActivityGroup(group) ? <ActivityGroup items={group} /> : <ToolGroup items={group} liveOpens={showToolCalls} />}
+            {drawn ? <ItemView item={group[0]!} /> : isActivityGroup(group) ? <ActivityGroup items={group} pinned={pins?.pinned} /> : <ToolGroup items={group} liveOpens={showToolCalls} />}
             {asks === undefined || askList === undefined ? null : asksAt(blocks, askList.shown, index).map((ask) => <AskCard key={ask.id} ask={ask} {...asks.card} />)}
           </StreamBlock>
         );

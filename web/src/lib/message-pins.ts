@@ -5,6 +5,7 @@
 // block by its Chat item id (lib/chat-items.ts) and never sends text. Nothing here touches the DOM or React,
 // so every rule is table-testable.
 
+import { withoutSendStamp } from "./send-stamp";
 import { apiErrorFields, apiErrorStatus } from "./api";
 import { describeThrownError } from "./api-error-message";
 import type { ChatItem } from "./chat-items";
@@ -198,9 +199,11 @@ export function rowOf(pin: PinFull, excerptChars = 400): PinRow {
 export function blockOfPin(blocks: readonly (readonly ChatItem[])[], pin: Pick<PinRow, "itemId" | "anchor">): number {
   const byId = blocks.findIndex((group) => group.some((item) => item.id === pin.itemId));
   if (byId >= 0) return byId;
-  if (pin.anchor === "") return -1;
+  // Fork: the anchor is the raw text, which may open with a program's send stamp the drawn item no longer has.
+  const anchor = withoutSendStamp(pin.anchor);
+  if (anchor === "") return -1;
   return blocks.findIndex((group) =>
-    group.some((item) => "text" in item && item.text !== undefined && item.text.startsWith(pin.anchor)),
+    group.some((item) => "text" in item && item.text !== undefined && item.text.startsWith(anchor)),
   );
 }
 

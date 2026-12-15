@@ -228,6 +228,8 @@ export function groupRuns(items: ChatItem[], minRun = 3, foldActivity = false): 
 }
 
 const ONE_CODE_BLOCK = /^```[^\n`]*\n[\s\S]*\n```\s*$/;
+/** The head a routine's posted text carries, `<id> <n>/<m> #<fingerprint>` (the assistant's src/routines/upstream.ts). */
+const ROUTINE_TEXT_HEAD = /^```[^\n`]*\n[A-Za-z0-9._-]+ \d+\/\d+ #[0-9a-f]{6,}\n/;
 
 /**
  * Fork: a line of a durable conversation that reports rather than speaks: a finished notice ("armed: …", "Routine …:
@@ -237,7 +239,8 @@ const ONE_CODE_BLOCK = /^```[^\n`]*\n[\s\S]*\n```\s*$/;
 export function isActivity(item: ChatItem): boolean {
   if (item.kind === "notice") return item.partial !== true;
   if (item.kind !== "reply" || item.partial === true) return false;
-  return ONE_CODE_BLOCK.test(item.text) && (item.text.match(/^```/gm)?.length ?? 0) === 2;
+  // Only a routine's posted text: a code block the person asked for is an answer and never folds out of sight.
+  return ONE_CODE_BLOCK.test(item.text) && ROUTINE_TEXT_HEAD.test(item.text) && (item.text.match(/^```/gm)?.length ?? 0) === 2;
 }
 
 /** All of a group are activity lines (`isActivity`), so it draws as {@link ActivityGroup}. */
@@ -246,9 +249,10 @@ export function isActivityGroup(group: readonly ChatItem[]): boolean {
 }
 
 /** Fork: a folded run of activity lines: one row naming how many and the newest, a tap opens them in place. */
-export function ActivityGroup({ items }: { items: ChatItem[] }) {
+export function ActivityGroup({ items, pinned }: { items: ChatItem[]; pinned?: { has(id: string): boolean } }) {
   useLocale();
-  const [open, setOpen] = useState(false);
+  // A group holding a pinned line opens, so the pin's "Show in Chat" lands on it.
+  const [open, setOpen] = useState(() => items.some((i) => pinned?.has(i.id) === true));
   const last = items.toReversed().find((i) => i.kind === "notice");
   const latest = last !== undefined && last.kind === "notice" ? last.text : "";
   return (
