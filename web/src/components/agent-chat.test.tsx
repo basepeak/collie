@@ -5115,7 +5115,7 @@ describe("AgentChat: the header line of a durable pane (M53 spec 12)", () => {
 describe("AgentChat: the prompt pin under a durable pane's header line", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("header line: the pin hangs from the thread's top edge, under the header, with no strip or progress row between", async () => {
+  it("header line: no prompt pin on a durable pane (fork), and no strip or progress row under the header", async () => {
     server.use(
       http.get("/api/config", () =>
         HttpResponse.json({
@@ -5140,20 +5140,9 @@ describe("AgentChat: the prompt pin under a durable pane's header line", () => {
     const sibling: AgentView = { ...agent, paneId: "w1:p7" };
     const { container } = renderChat({ agent, agents: [agent, sibling], tabs: fixtureTabs });
     await waitFor(() => expect(screen.queryByRole("navigation", { name: "Panes" })).toBeNull());
-    const pin = await waitFor(() => {
-      const found = container.querySelector<HTMLElement>('[data-slot="prompt-pin"]');
-      expect(found).not.toBeNull();
-      return found!;
-    });
-    expect(pin).toHaveTextContent("what changed today?");
-    // Never in the header: the header holds the title and the one line under it.
-    const header = container.querySelector("header")!;
-    expect(header.contains(pin)).toBe(false);
-    expect(container.querySelector('[data-slot="pane-place"]')).toHaveTextContent("Step 1 of 2: look it up");
-    // Hung from the scrollport's own top edge: the overlay is the scroller's sibling, at top 0.
-    const overlay = pin.parentElement!;
-    expect(overlay).toHaveClass("absolute", "top-0");
-    expect(overlay.previousElementSibling).toHaveClass("overflow-y-auto");
+    // Fork: a durable conversation draws no prompt pin (its turns are short exchanges); the header line stays.
+    await waitFor(() => expect(container.querySelector('[data-slot="pane-place"]')).toHaveTextContent("Step 1 of 2: look it up"));
+    expect(container.querySelector('[data-slot="prompt-pin"]')).toBeNull();
     // And nothing stands between the header and that edge: no strip, no progress row, no bar.
     expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
     expect(container.querySelector('[data-slot="pane-progress"]')).toBeNull();
