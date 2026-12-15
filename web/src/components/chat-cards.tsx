@@ -249,7 +249,7 @@ export function isActivityGroup(group: readonly ChatItem[]): boolean {
 export function ActivityGroup({ items }: { items: ChatItem[] }) {
   useLocale();
   const [open, setOpen] = useState(false);
-  const last = [...items].reverse().find((i) => i.kind === "notice");
+  const last = items.toReversed().find((i) => i.kind === "notice");
   const latest = last !== undefined && last.kind === "notice" ? last.text : "";
   return (
     <div data-slot="activity-group" className="flex flex-col gap-1.5">
