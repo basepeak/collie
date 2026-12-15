@@ -7,9 +7,11 @@
 //
 // Pure: the caller says which panes are program panes (lib/session-cards.ts `isProgramSession`).
 
-import { paneRowKey } from "./hosts";
+import { paneRowKey, paneScope } from "./hosts";
 import { MAX_RECENT, recentLivePanes, type RecentPane } from "./recent-panes";
-import type { AgentView } from "./types";
+import type { Scope } from "./scope";
+import { getSessionCard, isProgramSession } from "./session-cards";
+import type { AgentView, ServerSummary, SessionSummary } from "./types";
 
 export interface PaneToggle {
   pane: AgentView;
@@ -31,4 +33,17 @@ export function paneToggleTarget(input: {
   const wanted = (pane: AgentView) => paneRowKey(pane) !== hereKey && isProgram(pane) !== fromProgram;
   const pane = recentPanes.find(wanted) ?? (fromProgram ? undefined : panes.find(wanted));
   return pane === undefined ? null : { pane, toAssistant: !fromProgram };
+}
+
+/**
+ * Whether a pane of the LIST belongs to a program session. Resolved against the list's scope (the root data's), never
+ * the open pane's: on a program pane that scope names the program, and a primary pane that names no session would
+ * inherit it and read as the program.
+ */
+export function programPaneCheck(
+  listScope: Scope,
+  servers: readonly ServerSummary[] | undefined,
+  sessions: readonly SessionSummary[] | undefined,
+): (pane: AgentView) => boolean {
+  return (pane) => isProgramSession(getSessionCard(paneScope(listScope, pane, servers, sessions)));
 }

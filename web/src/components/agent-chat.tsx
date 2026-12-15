@@ -175,7 +175,7 @@ import { openReport, signalTrouble, unreadDialogReport } from "@/lib/report/stor
 import { unreadDialogScreen } from "@/lib/report/screen";
 import { unreadDialogOutline } from "@/lib/report/outline";
 import { answerRouteFor, cardsOnOlderMember, holdAnswerRouteFor, textRouteFor } from "@/lib/send-path";
-import { getSessionCard, isProgramSession, useSessionCard, wearsExperimental } from "@/lib/session-cards";
+import { useSessionCard, wearsExperimental } from "@/lib/session-cards";
 import { pinMatcher, usePins } from "@/lib/pins";
 import { paneFilesDir } from "@/lib/file-paths";
 import { changeLoginPath, changesPath, filesPath, historyPath, trickSessionPath, newPath, panePath, spacePath } from "@/lib/nav";
@@ -195,7 +195,7 @@ import type {
 } from "@/lib/blocks";
 import { paneMirrorOverride, setPaneMirrorOverride } from "@/lib/mirror-invert";
 import type { Scope } from "@/lib/scope";
-import { paneToggleTarget } from "@/lib/pane-toggle";
+import { paneToggleTarget, programPaneCheck } from "@/lib/pane-toggle";
 import { useRecentPanes } from "@/lib/recent-panes";
 import { Icon } from "@/components/icons/icon";
 
@@ -799,6 +799,10 @@ export function AgentChat({
   // pane you are in, and the pane on screen already shows its own state.
   const hereKey = agent ? paneRowKey(agent) : null;
   // Fork: the one-tap toggle between the assistant (a program pane) and the agent opened last (lib/pane-toggle.ts).
+  // A pane in the list is resolved against the LIST's scope (the root data's), never this pane's own: on a program
+  // pane `scope` names the program session, and a primary pane that names no session would inherit it.
+  const listScope = rootData?.scope ?? scope ?? {};
+  const listSessions = rootData?.sessions;
   const recentPanes = useRecentPanes();
   const toggle = useMemo(
     () =>
@@ -806,9 +810,9 @@ export function AgentChat({
         here: agent,
         panes: agents,
         recent: recentPanes,
-        isProgram: (pane) => isProgramSession(getSessionCard(paneScope(scope ?? {}, pane, servers))),
+        isProgram: programPaneCheck(listScope, servers, listSessions),
       }),
-    [agent, agents, recentPanes, scope, servers],
+    [agent, agents, recentPanes, listScope, listSessions, servers],
   );
   const elsewhereNeedsYou = agents.some((a) => shownStatus(a) === "blocked" && paneRowKey(a) !== hereKey);
   // The Actions button is pinned on every width class. On a large screen's strip the sidebar beside it is
@@ -2487,8 +2491,9 @@ export function AgentChat({
   function switchToPane(pane: AgentView) {
     closeDrawer();
     if (paneRowKey(pane) === hereKey) return;
-    // Sideways: a replace that keeps the pane's way up (ADR 0067).
-    nav.side(panePath(pane.paneId, paneScope(scope ?? {}, pane, servers)));
+    // Sideways: a replace that keeps the pane's way up (ADR 0067). Fork: resolved against the list's scope, as the
+    // Actions palette does, so a switch from a program pane does not carry the program's session onto an agent.
+    nav.side(panePath(pane.paneId, paneScope(listScope, pane, servers, listSessions)));
   }
 
   // Jump to another tab in this space by opening one of its panes (the in-pane tab bar).

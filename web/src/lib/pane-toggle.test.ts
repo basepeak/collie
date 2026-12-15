@@ -1,7 +1,9 @@
 import type { AgentView } from "./types";
 import { paneRowKey } from "./hosts";
 import { panePlaceParts } from "./pane-name";
-import { paneToggleTarget } from "./pane-toggle";
+import { paneToggleTarget, programPaneCheck } from "./pane-toggle";
+import { noteSessionCards } from "./session-cards";
+import type { SessionSummary } from "./types";
 import type { RecentPane } from "./recent-panes";
 
 // THE ONE-TAP TOGGLE between the assistant (a program pane) and the agents.
@@ -54,5 +56,21 @@ describe("pane toggle", () => {
   it("offers nothing outside a pane, or with no assistant at all", () => {
     expect(paneToggleTarget({ here: undefined, panes: [inbox, a], recent: [], isProgram })).toBeNull();
     expect(paneToggleTarget({ here: a, panes: [a, b], recent: seen(a, b), isProgram })).toBeNull();
+  });
+});
+
+describe("program pane check", () => {
+  const card = (name: string, kind: "terminal" | "program", isPrimary = false): SessionSummary => ({ name, kind, isPrimary, reachable: true, agents: 1, working: 0, blocked: 0 });
+  const sessions = [card("main", "terminal", true), card("assistant", "program")];
+  beforeEach(() => noteSessionCards(sessions, undefined));
+
+  it("reads an untagged primary pane as an agent and the program's pane as the assistant", () => {
+    const isProgram = programPaneCheck({}, undefined, sessions);
+    expect(isProgram(a)).toBe(false);
+    expect(isProgram({ ...inbox, session: "assistant" })).toBe(true);
+  });
+
+  it("would read every untagged pane as the program from the program pane's own scope (why the list scope is used)", () => {
+    expect(programPaneCheck({ session: "assistant" }, undefined, sessions)(a)).toBe(true);
   });
 });
