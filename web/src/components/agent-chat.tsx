@@ -801,7 +801,7 @@ export function AgentChat({
   // Fork: the one-tap toggle between the assistant (a program pane) and the agent opened last (lib/pane-toggle.ts).
   // A pane in the list is resolved against the LIST's scope (the root data's), never this pane's own: on a program
   // pane `scope` names the program session, and a primary pane that names no session would inherit it.
-  const listScope = rootData?.scope ?? scope ?? {};
+  const listScope = useMemo(() => rootData?.scope ?? scope ?? {}, [rootData?.scope, scope]);
   const listSessions = rootData?.sessions;
   const recentPanes = useRecentPanes();
   const toggle = useMemo(

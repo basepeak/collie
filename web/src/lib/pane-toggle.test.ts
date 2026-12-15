@@ -65,9 +65,9 @@ describe("program pane check", () => {
   beforeEach(() => noteSessionCards(sessions, undefined));
 
   it("reads an untagged primary pane as an agent and the program's pane as the assistant", () => {
-    const isProgram = programPaneCheck({}, undefined, sessions);
-    expect(isProgram(a)).toBe(false);
-    expect(isProgram({ ...inbox, session: "assistant" })).toBe(true);
+    const check = programPaneCheck({}, undefined, sessions);
+    expect(check(a)).toBe(false);
+    expect(check({ ...inbox, session: "assistant" })).toBe(true);
   });
 
   it("would read every untagged pane as the program from the program pane's own scope (why the list scope is used)", () => {
