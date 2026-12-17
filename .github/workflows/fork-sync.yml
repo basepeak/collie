@@ -3,12 +3,13 @@
 # starts no other workflow, so a sync never runs CI on main.
 #
 # GitHub may refuse the workflow token when an upstream change touches .github/workflows; then set the repository
-# secret FORK_SYNC_TOKEN (a token with repo and workflow scope) and the job uses it instead.
+# secret FORK_SYNC_TOKEN (a token with repo and workflow scope) and the job uses it instead. A push made with that
+# token starts CI on main, so the sync runs once a day; run it by hand (workflow_dispatch) after an upstream release.
 name: Fork sync
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
