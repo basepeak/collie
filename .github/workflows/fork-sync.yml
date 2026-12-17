@@ -1,0 +1,29 @@
+# The fork's main is an exact mirror of AltanS/collie main: fast-forward only, never a commit of ours. Our build
+# branch is `fork` (the default branch, so this schedule runs from it). A push made with the workflow's own token
+# starts no other workflow, so a sync never runs CI on main.
+#
+# GitHub may refuse the workflow token when an upstream change touches .github/workflows; then set the repository
+# secret FORK_SYNC_TOKEN (a token with repo and workflow scope) and the job uses it instead.
+name: Fork sync
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+jobs:
+  main:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fast-forward main to upstream main
+        env:
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/merge-upstream" -f branch=main --jq '.merge_type + " " + .message'
