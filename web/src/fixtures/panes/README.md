@@ -4541,3 +4541,13 @@ was changed: no user, host or path name is on either screen.
 |---|---|
 | `claude--v2-1-339-select-one--w120.txt` | Herdr: the ask form as it opens, `❯` on `1. Apple`, each option with a description equal to its label, `Enter to select` footer |
 | `claude--v2-1-339-core-select-one--w200.txt` | herdr-core: the same question on the core's 200-column screen, plain text, the prompt on one row |
+
+## A Heads up notice over a status row of known pieces (issue 927, 2026-12-17)
+
+Claude Code right-aligns a status row between a Heads up notice and the input box, built from pieces
+joined by ` · `. Both files keep the box live under the notice.
+
+| Fixture | Source | State |
+| --- | --- | --- |
+| `claude--heads-up-update-available--w139.txt` | **Captured** from a live Herdr pane (Claude Code version not recorded), every word of the transcript, the notice and the statusline replaced; the rows from `[-]` down keep their bytes | `Update available · run brew upgrade claude-code` under the notice, the box empty |
+| `claude--v2346-heads-up-loop-status--w123.txt` | **Derived** from the screen's shape in issue 927 (Claude Code 2.1.346, macOS), decoded with `scripts/report-shape.ts`; blanked words became filler of the same length, the notice, status and footer rows got neutral words | `◎ /loop active (9m) · ✔ Update installed · /restart to apply` under the notice, the head drawn with its star cell blank |

@@ -262,6 +262,22 @@
   }
  },
  {
+  "fixture": "claude--heads-up-update-available--w139.txt",
+  "frame": {
+   "top": 12,
+   "prompt": 13,
+   "bottom": 14,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 15,
+    "last": 16
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--idle-background-shell.txt",
   "frame": {
    "top": 9,
@@ -3345,6 +3361,25 @@
  {
   "fixture": "claude--v2336-wizard-review-unanswered--w139.txt",
   "frame": null
+ },
+ {
+  "fixture": "claude--v2346-heads-up-loop-status--w123.txt",
+  "frame": {
+   "top": 33,
+   "prompt": 34,
+   "bottom": 35,
+   "label": "fixture",
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 36,
+    "last": 37
+   },
+   "footer": {
+    "first": 39,
+    "last": 39
+   }
+  }
  },
  {
   "fixture": "claude--wizard-multiselect-checked.txt",
