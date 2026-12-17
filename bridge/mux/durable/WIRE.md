@@ -1279,6 +1279,20 @@ It changes nothing for a reader that does not know it: an unknown event type is 
 - A reset reply (section 7.2) need not carry `message` events again: a message the bridge missed while it
   did not read the pane is not sent.
 
+### 7.18 Photos and files with a send (fork)
+
+This section is an addition of the basepeak/collie fork. A reader that does not know `attachments` ignores it.
+
+- A program that takes files declares `caps.attachments`. Collie sends `attachments` on a send only to such a
+  program; to any other it puts one line per file into the text instead.
+- `SendRequest.attachments` is a list of at most 4: `{ name, mime, size, path, data? }`. `path` is the file on the
+  machine that runs Collie for the program, under Collie's uploads folder. `data` is the base64 of the bytes, only
+  for an image (png, jpeg, gif or webp, its type sniffed from the bytes) of at most 5 MiB, and `size` is then its
+  exact length.
+- A send with attachments may be up to 32 MiB; one without keeps the 64 KiB body rule. The text is still 1 to
+  32,768 bytes: with no words, Collie names the files in it.
+- A list that does not read is `400`: a program never takes a send with a file missing.
+
 ## 8. Restart and epoch
 
 1. Every start of the program makes a new random `epoch`, at least 128 bits, never reused. `rev`

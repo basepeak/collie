@@ -8,6 +8,7 @@ import type { SeededAsk } from "./journal.ts";
 import { type ReceiptStore, Receipts } from "./receipts.ts";
 import { ACTION_ICONS } from "./types.ts";
 import type { WalkyOrigin } from "./walky.ts";
+import type { Attachment } from "./attachments.ts";
 
 /** The icon names the phone draws, for a lookup by any string. */
 const ICON_NAMES: ReadonlySet<string> = new Set(ACTION_ICONS);
@@ -69,6 +70,7 @@ import type {
   Starter,
   ToolCall,
   Workspace,
+  SendHookRequest,
 } from "./types.ts";
 
 export const DEFAULT_TAIL = 500;
@@ -474,6 +476,11 @@ export interface SendContext {
    * operator's words.
    */
   walky?: WalkyOrigin;
+  /**
+   * The photos and files this send carries, from a Collie of the basepeak/collie fork (WIRE.md 7.18), when the
+   * program declares `caps.attachments`; absent otherwise. An image of at most 5 MiB comes with its bytes (`data`).
+   */
+  attachments?: Attachment[];
 }
 
 export interface PaneHandle {
@@ -1028,7 +1035,12 @@ export class Pane implements PaneHandle {
   /** The pane's own handler wins; the program's `onSend` hook runs for a pane that has none. */
   async send(text: string, o: SendContext) {
     if (this.sendFn) await this.sendFn(text, o);
-    else await this.store.hooks.onSend?.(this.ref, o.walky === undefined ? { text, steer: o.steer, turnId: this.turnId, requestId: o.requestId } : { text, steer: o.steer, turnId: this.turnId, requestId: o.requestId, walky: o.walky });
+    else {
+      const req: SendHookRequest = { text, steer: o.steer, turnId: this.turnId, requestId: o.requestId };
+      if (o.walky !== undefined) req.walky = o.walky;
+      if (o.attachments !== undefined) req.attachments = o.attachments;
+      await this.store.hooks.onSend?.(this.ref, req);
+    }
     this.touch();
   }
   async abort(o: { requestId: string }) {

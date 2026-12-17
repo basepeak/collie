@@ -76,6 +76,7 @@ import {
   type DurableTransport,
   type DurableTransportKind,
 } from "./client.ts";
+import { attachmentLines } from "../../durable/attachments.ts";
 import { DurableEventReader, type DurableEventSink, logKeyOf, tapMessages, tapUserItems } from "./events.ts";
 import { DURABLE_LOGO_SVG } from "./logo.ts";
 import {
@@ -872,6 +873,11 @@ export class DurableMux implements MuxAdapter {
         sent.text = request.text;
         if (request.steer) sent.steer = true;
         if (request.walky !== undefined) sent.walky = request.walky;
+        // Photos and files (fork, WIRE.md 7.18): whole to a program that takes them, else one line each in the text.
+        if (request.attachments !== undefined && request.attachments.length > 0) {
+          if (program.session.caps.attachments) sent.attachments = request.attachments;
+          else sent.text = `${request.text}\n${attachmentLines(request.attachments)}`;
+        }
       }
       if (request.target.kind === "turn") sent.turnId = request.target.id;
       else sent.askId = request.target.id;
