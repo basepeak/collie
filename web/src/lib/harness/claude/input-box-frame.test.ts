@@ -209,6 +209,10 @@ describe("parity with the old walk on the real corpus", () => {
     "claude--v2304-heads-up-explained--w65.txt",
     // The notice over the agents panel at 69 columns (derived from a bridge read): the box stands.
     "claude--v2302-notice-over-agents-panel--w69.txt",
+    // A Heads up notice over a status row of known pieces: the Homebrew update offer (captured 2026-12-17,
+    // words replaced), and a running `/loop` before the update row (derived from issue 927). The box stands.
+    "claude--heads-up-update-available--w139.txt",
+    "claude--v2346-heads-up-loop-status--w123.txt",
     // The fix rig's Herdr pane, 120 x 36 (captured 2026-10-17): a screen whose rows reach the bottom
     // with an empty box, and the same pane with the list under a box holding `/model`; the box stands.
     "claude--v2302-idle-full-screen--w120--h36.txt",

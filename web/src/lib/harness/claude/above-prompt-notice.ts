@@ -21,6 +21,12 @@
 // or that hint alone, or Claude's right-aligned context field `4% until auto-compact`, 2.1.317) between
 // its keys and the box. On macOS Claude Code draws the head's bullet as `⏺`, not `●`, so the head takes
 // either.
+//
+// That right-aligned row is built from pieces joined by ` · `, and the profile names each piece, never
+// the row: the `/clear` hint, `✔ Update installed · …`, a package manager's `Update available · run
+// brew upgrade claude-code`, and a running `/loop` (`◎ /loop active (9m)`). Any mix of named pieces
+// keeps the box live; a row with one other piece fails closed (issue 927). The Heads up head may be
+// drawn with its star cell blank (2.1.346, issue 927), so the head takes `✦` or a space there.
 
 import { lineText, type StyledLine } from "../../blocks";
 import { readCuesFor } from "../../surface/cues";
