@@ -90,6 +90,8 @@ export const ACTIONS = [
   // Since the Actions palette (ADR 0165) `prefix+g` opens Actions; the pane list keeps its action, unbound.
   { id: "switch_pane", group: "navigation", defaults: [], labelKey: "shortcuts.action.switch_pane" },
   { id: "open_dashboard", group: "navigation", defaults: ["prefix+q"], labelKey: "shortcuts.action.open_dashboard" },
+  // Fork: the session this device opens on launch (lib/launch-pane.ts), from anywhere. The header's button wears it.
+  { id: "open_launch", group: "navigation", defaults: ["prefix+e"], labelKey: "shortcuts.action.open_launch" },
   { id: "new_space", group: "navigation", defaults: ["prefix+shift+n"], labelKey: "shortcuts.action.new_space" },
   { id: "new_agent", group: "navigation", defaults: [], labelKey: "shortcuts.action.new_agent" },
   { id: "rename_space", group: "navigation", defaults: [], labelKey: "shortcuts.action.rename_space" },
