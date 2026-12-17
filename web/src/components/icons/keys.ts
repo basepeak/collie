@@ -266,6 +266,7 @@ export const ICON_KEYS = {
   "pane-navigation": { meaning: "pane navigation setting", area: "settings", lucide: "Move" },
   "pane-settings": { meaning: "pane settings", area: "sheets", lucide: "SlidersHorizontal" },
   "pane-switcher": { meaning: "switch pane (belt Switch mark)", area: "belt", lucide: "Layers" },
+  "pane-toggle": { meaning: "jump between the assistant and the last agent pane", area: "navigation", lucide: "ArrowRightLeft" },
   "paste": { meaning: "paste from the clipboard", area: "composer", lucide: "ClipboardPaste" },
   "phone": { meaning: "this phone", area: "settings", lucide: "Smartphone" },
   "phone-draft": { meaning: "a draft kept on this phone", area: "composer", lucide: "Smartphone" },

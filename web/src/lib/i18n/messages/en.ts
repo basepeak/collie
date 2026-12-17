@@ -1484,6 +1484,9 @@ export const en = {
   "nav.settings.aria": "Settings",
   "nav.settings.updateAvailable.aria": "Settings, update available",
   "nav.home.aria.default": "Collie home",
+  "paneToggle.toAssistant": "Open the assistant",
+  "paneToggle.back": "Back to {name}",
+  "shortcuts.action.pane_toggle": "Assistant or last agent",
   "nav.home.aria.lost": "Collie home, not connected",
   "nav.home.aria.lostAt": "Collie home, not connected. Showing what was saved at {time}.",
   "nav.home.aria.reconnecting": "Collie home, reconnecting",
@@ -4643,7 +4646,7 @@ export type Messages = typeof en;
  * already carries, so the list cannot outlive its translations. Never a way to skip translating a
  * key for good: a key stays here only between a feature and its translation pass.
  */
-export const PENDING_TRANSLATION = [] as const satisfies readonly MessageKey[];
+export const PENDING_TRANSLATION = ["paneToggle.toAssistant", "paneToggle.back", "shortcuts.action.pane_toggle"] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
 export type PendingKey = (typeof PENDING_TRANSLATION)[number];

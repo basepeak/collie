@@ -227,6 +227,7 @@ export const PHOSPHOR = {
   "pane-navigation": "arrows-out-cardinal", // pane navigation setting · lucide Move
   "pane-settings": "sliders-horizontal", // pane settings · lucide SlidersHorizontal
   "pane-switcher": "stack", // switch pane (belt Switch mark) · lucide Layers
+  "pane-toggle": "arrows-left-right", // jump between the assistant and the last agent pane · lucide ArrowRightLeft
   "paste": "clipboard-text", // paste from the clipboard · lucide ClipboardPaste
   "phone": "device-mobile", // this phone · lucide Smartphone
   "phone-draft": "device-mobile", // a draft kept on this phone · lucide Smartphone

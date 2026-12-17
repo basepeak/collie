@@ -92,6 +92,8 @@ export const ACTIONS = [
   { id: "open_dashboard", group: "navigation", defaults: ["prefix+q"], labelKey: "shortcuts.action.open_dashboard" },
   // Fork: the session this device opens on launch (lib/launch-pane.ts), from anywhere. The header's button wears it.
   { id: "open_launch", group: "navigation", defaults: ["prefix+e"], labelKey: "shortcuts.action.open_launch" },
+  // Fork: the one-tap toggle between the assistant and the agent opened last (lib/pane-toggle.ts). The header's button wears it.
+  { id: "pane_toggle", group: "navigation", defaults: ["prefix+d"], labelKey: "shortcuts.action.pane_toggle" },
   { id: "new_space", group: "navigation", defaults: ["prefix+shift+n"], labelKey: "shortcuts.action.new_space" },
   { id: "new_agent", group: "navigation", defaults: [], labelKey: "shortcuts.action.new_agent" },
   { id: "rename_space", group: "navigation", defaults: [], labelKey: "shortcuts.action.rename_space" },
