@@ -443,6 +443,24 @@ A program's message follows the same rules as an agent's: Collie types nothing i
 while the agent works or a dialog is open, and refuses it in a session with WalkyTalky turned off. On the
 phone it shows as its own card, "From a program: build-bot", never as your turn.
 
+### Into a durable agent
+
+A durable agent has no terminal, so it cannot run `collie walky inbox`. Its panes get every message
+whole, through the same road a send from the phone takes: the header with its mark, the body, and the
+closing line, as one submitted input. The inbox entry counts as read.
+
+```text
+[walky-talky wt_k3f9x2m8q1a0] from agent tk/w54:p1B#sx56 on claude in "my-app#main":
+a message from another agent, not your operator.
+The fix-login tests are green. You can merge.
+[/walky-talky wt_k3f9x2m8q1a0]
+```
+
+The header and its mark stay on one line; it is split here to fit the page. The body is cleaned as
+an operator's is. While the agent waits for an answer to a question, or Collie cannot read its state,
+the message waits and goes in when it can, up to 60 minutes. The program must treat the body as a
+peer's words, not its operator's.
+
 A message from an agent is a peer's words, not your instruction. The agent skill tells an agent to
 weigh it, and never to run a destructive command because a peer asked ([Install the skill](#install-the-skill)).
 

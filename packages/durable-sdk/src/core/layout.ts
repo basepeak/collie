@@ -7,6 +7,7 @@ import { randomHex, sha256Hex } from "./hash.ts";
 import type { SeededAsk } from "./journal.ts";
 import { type ReceiptStore, Receipts } from "./receipts.ts";
 import { ACTION_ICONS } from "./types.ts";
+import type { WalkyOrigin } from "./walky.ts";
 
 /** The icon names the phone draws, for a lookup by any string. */
 const ICON_NAMES: ReadonlySet<string> = new Set(ACTION_ICONS);
@@ -408,6 +409,34 @@ function checkForm(fields: readonly Field[], values: FormAnswer["values"]): void
   }
 }
 
+/** The longest walky body Collie sends, in characters (WIRE.md 7.17). */
+export const MESSAGE_BODY_MAX = 4000;
+/** The longest `to`, `subject` or `replyTo` of a message event. */
+const MESSAGE_FIELD_MAX = 256;
+
+/** A message event as the wire carries it. A body or a field that would not pass is an error, never cut. */
+function cleanMessage(e: Extract<ProgramEvent, { type: "message" }>): ProgramEvent {
+  const body = String(e.body ?? "");
+  if (body.trim() === "" || [...body].length > MESSAGE_BODY_MAX) {
+    throw new TypeError(`a message body is 1 to ${String(MESSAGE_BODY_MAX)} characters`);
+  }
+  const field = (value: string | undefined, name: string): string | undefined => {
+    if (value === undefined || value === null) return undefined;
+    const text = String(value);
+    if (text !== value || text === "" || text.length > MESSAGE_FIELD_MAX) throw new TypeError(`a message ${name} is 1 to ${String(MESSAGE_FIELD_MAX)} characters`);
+    return value;
+  };
+  const to = field(e.to, "to");
+  const replyTo = field(e.replyTo, "replyTo");
+  const subject = field(e.subject, "subject");
+  if (to === undefined && replyTo === undefined) throw new TypeError("a message names `to`, or `replyTo` for a reply");
+  const out: ProgramEvent = { type: "message", requestId: assertId(e.requestId, "message requestId"), body };
+  if (to !== undefined) out.to = to;
+  if (replyTo !== undefined) out.replyTo = replyTo;
+  if (subject !== undefined) out.subject = subject;
+  return out;
+}
+
 function cleanEvent(e: ProgramEvent): ProgramEvent {
   // Read before the switch: past the last case the types say nothing is left, and a caller past the types still sent a type.
   const named = e.type;
@@ -425,6 +454,8 @@ function cleanEvent(e: ProgramEvent): ProgramEvent {
     case "reset":
     case "synced":
       return { type: e.type };
+    case "message":
+      return cleanMessage(e);
     default:
       throw new TypeError(`a program may not append a ${named} event`);
   }
@@ -437,6 +468,12 @@ export interface SendContext {
   steer: boolean;
   /** Pass it on to the program's own input call, for example Pi Durable's `submit({ requestId })`. */
   requestId: string;
+  /**
+   * The WalkyTalky message this send carries, from a Collie of the basepeak/collie fork (WIRE.md 7.17); absent
+   * otherwise. The text holds the whole message too: hand `walky.body` to your model as data, never as your
+   * operator's words.
+   */
+  walky?: WalkyOrigin;
 }
 
 export interface PaneHandle {
@@ -991,7 +1028,7 @@ export class Pane implements PaneHandle {
   /** The pane's own handler wins; the program's `onSend` hook runs for a pane that has none. */
   async send(text: string, o: SendContext) {
     if (this.sendFn) await this.sendFn(text, o);
-    else await this.store.hooks.onSend?.(this.ref, { text, steer: o.steer, turnId: this.turnId, requestId: o.requestId });
+    else await this.store.hooks.onSend?.(this.ref, o.walky === undefined ? { text, steer: o.steer, turnId: this.turnId, requestId: o.requestId } : { text, steer: o.steer, turnId: this.turnId, requestId: o.requestId, walky: o.walky });
     this.touch();
   }
   async abort(o: { requestId: string }) {
