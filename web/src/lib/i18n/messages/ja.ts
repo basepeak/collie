@@ -825,6 +825,8 @@ export const ja: Dictionary = {
   "treeNav.current": "現在地",
   "treeNav.moves": "移動",
   "treeNav.tree": "ツリー",
+  "pinnedTree.show": "{name} のツリーを表示",
+  "pinnedTree.hide": "{name} のツリーを隠す",
   "shortcuts.action.tree_parent": "ツリー順で、このペインを起動したペインへ上がります。",
   "shortcuts.action.tree_first_child": "このペインが最初に起動したペインへ下がります。",
   "shortcuts.action.tree_previous": "同じ親を持つ前のペインへ移動します。",

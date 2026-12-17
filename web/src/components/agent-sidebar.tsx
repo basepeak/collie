@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { PinnedTreeRow, pinInTree } from "@/components/pinned-tree-row";
 import { FOCUS_RING } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CacheChip } from "@/components/cache-chip";
@@ -388,6 +389,10 @@ export function ThreadSidebar({
   // filtered in place. `best` instead draws one flat list, best match first, ties in place order.
   const keep = (p: AgentView) => hits === null || hits.has(paneRowKey(p));
   const pinnedShown = hits === null ? pinnedAll : pinnedAll.filter(keep);
+  // The pins' trees (fork, components/pinned-tree-row.tsx) draw from every row in place order, across spaces and
+  // machines; a pin outside any tree keeps the chevron's width only while some other pin has one.
+  const herdPlaced = groupPanesByWorkspace(agents, shellPanes, groupOptions).flatMap((g) => g.panes);
+  const pinTreeGutter = pinnedShown.some((a) => pinInTree(herdPlaced, a));
   const rankedRows = hits === null ? rankedAll : rankedAll.filter(keep);
   const sectionsShown =
     hits === null
@@ -567,7 +572,11 @@ export function ThreadSidebar({
               and it does not fold: a pin is the one thing this sheet was opened to reach. */}
           {pinnedShown.length > 0 && (
             <Section id="switch-pinned" roomy={roomy} headingId="switch-pinned-heading" label={t("home.pinned.title")}>
-              {pinnedShown.map(row)}
+              {pinnedShown.map((a) => (
+                <PinnedTreeRow key={paneRowKey(a)} pane={a} all={herdPlaced} gutter={pinTreeGutter} onOpen={onSelect}>
+                  {row(a)}
+                </PinnedTreeRow>
+              ))}
             </Section>
           )}
 

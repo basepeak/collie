@@ -771,6 +771,8 @@ export const tr: Dictionary = {
   "treeNav.current": "Buradasınız",
   "treeNav.moves": "Geçişler",
   "treeNav.tree": "Ağaç",
+  "pinnedTree.show": "{name} ağacını göster",
+  "pinnedTree.hide": "{name} ağacını gizle",
   "shortcuts.action.tree_parent": "Ağaç sırasında bu bölmeyi başlatan bölmeye çıkar.",
   "shortcuts.action.tree_first_child": "Bu bölmenin başlattığı ilk bölmeye iner.",
   "shortcuts.action.tree_previous": "Aynı üste sahip önceki bölmeye geçer.",

@@ -781,6 +781,8 @@ export const ru: Dictionary = {
   "treeNav.current": "Вы здесь",
   "treeNav.moves": "Переходы",
   "treeNav.tree": "Дерево",
+  "pinnedTree.show": "Показать дерево {name}",
+  "pinnedTree.hide": "Скрыть дерево {name}",
   "shortcuts.action.tree_parent": "Переходит вверх к панели, которая запустила эту, в порядке дерева.",
   "shortcuts.action.tree_first_child": "Переходит к первой панели, запущенной этой.",
   "shortcuts.action.tree_previous": "Переходит к предыдущей панели с тем же родителем.",

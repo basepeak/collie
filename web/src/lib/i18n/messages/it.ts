@@ -775,6 +775,8 @@ export const it: Dictionary = {
   "treeNav.current": "Sei qui",
   "treeNav.moves": "Spostamenti",
   "treeNav.tree": "L’albero",
+  "pinnedTree.show": "Mostra l’albero di {name}",
+  "pinnedTree.hide": "Nascondi l’albero di {name}",
   "shortcuts.action.tree_parent": "Sale al riquadro che ha avviato questo, nell'ordine ad albero.",
   "shortcuts.action.tree_first_child": "Scende al primo riquadro avviato da questo.",
   "shortcuts.action.tree_previous": "Va al riquadro precedente con lo stesso genitore.",

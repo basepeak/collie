@@ -814,6 +814,8 @@ export const zh: Dictionary = {
   "treeNav.current": "你在这里",
   "treeNav.moves": "移动",
   "treeNav.tree": "树",
+  "pinnedTree.show": "显示 {name} 的树",
+  "pinnedTree.hide": "隐藏 {name} 的树",
   "shortcuts.action.tree_parent": "在树状顺序中上到启动此窗格的窗格。",
   "shortcuts.action.tree_first_child": "下到此窗格启动的第一个窗格。",
   "shortcuts.action.tree_previous": "移到同一父级的上一个窗格。",

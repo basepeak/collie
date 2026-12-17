@@ -813,6 +813,8 @@ export const zhTW: Dictionary = {
   "treeNav.current": "你在這裡",
   "treeNav.moves": "移動",
   "treeNav.tree": "樹狀圖",
+  "pinnedTree.show": "顯示 {name} 的樹狀圖",
+  "pinnedTree.hide": "隱藏 {name} 的樹狀圖",
   "shortcuts.action.tree_parent": "在樹狀順序中上到啟動此窗格的窗格。",
   "shortcuts.action.tree_first_child": "下到此窗格啟動的第一個窗格。",
   "shortcuts.action.tree_previous": "移到同一上層的上一個窗格。",
