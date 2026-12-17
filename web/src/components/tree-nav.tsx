@@ -91,6 +91,74 @@ function TreeSheetRow({
   );
 }
 
+/**
+ * THE WHOLE TREE A PANE BELONGS TO, AS ROWS (fork): from its root down, the pane marked, each branch with its
+ * chevron and fold counts, a child with its role. The tree sheet and a pinned row's inline tree draw it. The caller
+ * owns the folds: the sheet resets them on each open, the inline tree keeps them while it stays open.
+ */
+export function PaneTreeList({
+  all,
+  pane,
+  folds,
+  onFoldsChange,
+  onOpen,
+  className,
+}: {
+  all: readonly AgentView[];
+  pane: AgentView;
+  folds: ReadonlySet<string>;
+  onFoldsChange: (update: (was: ReadonlySet<string>) => ReadonlySet<string>) => void;
+  onOpen: (pane: AgentView) => void;
+  className?: string;
+}) {
+  useLocale();
+  const here = paneRowKey(pane);
+  const entries = paneTreeEntries(all, pane, folds);
+  return (
+    <div role="list" aria-label={t("treeNav.tree")} className={cn("flex flex-col", className)}>
+      {entries.map((entry) => {
+        const key = paneRowKey(entry.pane);
+        return (
+          <div role="listitem" key={key}>
+            <TreeRow
+              guides={entry.guides}
+              branch={entry.branch}
+              folded={entry.folded}
+              name={paneName(entry.pane)}
+              onToggle={() =>
+                onFoldsChange((was) => {
+                  const now = new Set(was);
+                  // Opening also opens the folds below that hold a session waiting for you (the tree order's rule).
+                  if (entry.folded) for (const k of entry.opens ?? [key]) now.delete(k);
+                  else now.add(key);
+                  return now;
+                })
+              }
+            >
+              <TreeSheetRow
+                pane={entry.pane}
+                current={key === here}
+                hidden={entry.hidden}
+                waiting={entry.waiting}
+                onOpen={() => onOpen(entry.pane)}
+              />
+            </TreeRow>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The tree under a pinned row (fork): {@link PaneTreeList} with folds of its own, set to the sheet's defaults when it
+ * opens and kept while it stays open; never the lists' folds (lib/tree-fold.ts).
+ */
+export function PaneTreeInline({ all, pane, onOpen }: { all: readonly AgentView[]; pane: AgentView; onOpen: (pane: AgentView) => void }) {
+  const [folds, setFolds] = useState<ReadonlySet<string>>(() => paneTreeFolds(all, pane));
+  return <PaneTreeList all={all} pane={pane} folds={folds} onFoldsChange={setFolds} onOpen={onOpen} className="pb-1" />;
+}
+
 /** The sheet the header's tree button opens: the moves, then the whole tree the pane belongs to. */
 export function TreeNavSheet({
   open,
@@ -121,7 +189,6 @@ export function TreeNavSheet({
     setSeenOn(openedOn);
     if (openedOn !== null) setFolds(paneTreeFolds(all, pane));
   }
-  const entries = paneTreeEntries(all, pane, folds);
   const { parent, previous, next, children } = relatives;
   return (
     <BottomSheet open={open} onClose={onClose} title={t("treeNav.title")}>
@@ -132,39 +199,13 @@ export function TreeNavSheet({
           <MoveButton to={next} icon="space-next" label={(name) => t("treeNav.next", { name })} target={shortcutTarget("tree_next")} onMove={onMove} />
           <MoveButton to={children[0]} icon="tree-child" label={(name) => t("treeNav.firstChild", { name })} target={shortcutTarget("tree_first_child")} onMove={onMove} />
         </div>
-        <div role="list" aria-label={t("treeNav.tree")} className="flex flex-col">
-          {entries.map((entry) => {
-            const key = paneRowKey(entry.pane);
-            const current = key === here;
-            return (
-              <div role="listitem" key={key}>
-                <TreeRow
-                  guides={entry.guides}
-                  branch={entry.branch}
-                  folded={entry.folded}
-                  name={paneName(entry.pane)}
-                  onToggle={() =>
-                    setFolds((was) => {
-                      const now = new Set(was);
-                      // Opening also opens the folds below that hold a session waiting for you (the tree order's rule).
-                      if (entry.folded) for (const k of entry.opens ?? [key]) now.delete(k);
-                      else now.add(key);
-                      return now;
-                    })
-                  }
-                >
-                  <TreeSheetRow
-                    pane={entry.pane}
-                    current={current}
-                    hidden={entry.hidden}
-                    waiting={entry.waiting}
-                    onOpen={() => (current ? onClose() : onMove(entry.pane))}
-                  />
-                </TreeRow>
-              </div>
-            );
-          })}
-        </div>
+        <PaneTreeList
+          all={all}
+          pane={pane}
+          folds={folds}
+          onFoldsChange={setFolds}
+          onOpen={(row) => (paneRowKey(row) === here ? onClose() : onMove(row))}
+        />
       </div>
     </BottomSheet>
   );

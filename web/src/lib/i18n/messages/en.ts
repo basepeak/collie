@@ -918,6 +918,8 @@ export const en = {
   "treeNav.current": "You are here",
   "treeNav.moves": "Moves",
   "treeNav.tree": "The tree",
+  "pinnedTree.show": "Show the tree of {name}",
+  "pinnedTree.hide": "Hide the tree of {name}",
   "shortcuts.action.tree_parent": "Moves up to the pane that started this one, in the tree order.",
   "shortcuts.action.tree_first_child": "Moves down to the first pane this one started.",
   "shortcuts.action.tree_previous": "Moves to the previous pane with the same parent.",

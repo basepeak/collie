@@ -826,6 +826,8 @@ export const ko: Dictionary = {
   "treeNav.current": "현재 위치",
   "treeNav.moves": "이동",
   "treeNav.tree": "트리",
+  "pinnedTree.show": "{name}의 트리 보기",
+  "pinnedTree.hide": "{name}의 트리 숨기기",
   "shortcuts.action.tree_parent": "트리 순서에서 이 창을 시작한 창으로 올라갑니다.",
   "shortcuts.action.tree_first_child": "이 창이 시작한 첫 창으로 내려갑니다.",
   "shortcuts.action.tree_previous": "같은 상위를 가진 이전 창으로 이동합니다.",

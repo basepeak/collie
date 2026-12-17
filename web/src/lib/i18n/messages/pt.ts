@@ -771,6 +771,8 @@ export const pt: Dictionary = {
   "treeNav.current": "Você está aqui",
   "treeNav.moves": "Movimentos",
   "treeNav.tree": "A árvore",
+  "pinnedTree.show": "Mostrar a árvore de {name}",
+  "pinnedTree.hide": "Ocultar a árvore de {name}",
   "shortcuts.action.tree_parent": "Sobe para o painel que iniciou este, na ordem em árvore.",
   "shortcuts.action.tree_first_child": "Desce para o primeiro painel que este iniciou.",
   "shortcuts.action.tree_previous": "Vai para o painel anterior com o mesmo pai.",

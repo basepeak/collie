@@ -843,6 +843,8 @@ export const de: Dictionary = {
   "treeNav.current": "Du bist hier",
   "treeNav.moves": "Schritte",
   "treeNav.tree": "Der Baum",
+  "pinnedTree.show": "Baum von {name} zeigen",
+  "pinnedTree.hide": "Baum von {name} ausblenden",
   "shortcuts.action.tree_parent": "Wechselt im Baum zum Bereich, der diesen gestartet hat.",
   "shortcuts.action.tree_first_child": "Wechselt zum ersten Bereich, den dieser gestartet hat.",
   "shortcuts.action.tree_previous": "Wechselt zum vorherigen Bereich mit demselben Eltern.",

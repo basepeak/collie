@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { clockTime } from "@/lib/format";
 import { useMuxCapability } from "@/lib/mux-capability";
+import { PinnedTreeRow, pinInTree } from "@/components/pinned-tree-row";
 import { SectionHeader } from "@/components/section-header";
 import { ListGroup } from "@/components/ui/list-group";
 import { Collapse } from "@/components/ui/collapse";
@@ -709,6 +710,11 @@ export function AgentList({
   });
   const keep = (p: AgentView) => hits === null || hits.has(paneRowKey(p));
   const pinnedShown = hits === null ? pinned : pinned.filter(keep);
+  // A pin that sits in a tree opens that tree under it (fork, components/pinned-tree-row.tsx), drawn from every row
+  // in place order across spaces and machines; a pin outside any tree keeps the chevron's width only while another has one.
+  const herdPlaced = groups.flatMap((g) => g.panes);
+  const pinTreeGutter = pinnedShown.some((a) => pinInTree(herdPlaced, a));
+  const openFromTree = (p: AgentView) => onOpen(p, document.getElementById(rowDomId(paneRowKey(p))) ?? undefined);
   const rankedShown = hits === null ? rankedRows : rankedRows.filter(keep);
   const drawnShown =
     hits === null ? drawn : drawn.map((d) => ({ ...d, rows: d.rows.filter(keep) })).filter((d) => d.rows.length > 0);
@@ -867,6 +873,12 @@ export function AgentList({
     />
     );
   };
+  // A pinned row, with the chevron that opens its tree when it sits in one (fork).
+  const pinnedRow = (a: AgentView) => (
+    <PinnedTreeRow key={paneRowKey(a)} pane={a} all={herdPlaced} gutter={pinTreeGutter} onOpen={openFromTree}>
+      {row(a, "herd")}
+    </PinnedTreeRow>
+  );
   // A space's rows in the place order, each child under its parent (ADR 0204). Under a query every row is drawn
   // bare, so a match is never folded away; a parent in another space gets a "Started by" line that opens it.
   const placeRows = (g: WorkspaceGroup, rows: readonly AgentView[]) => (
@@ -1057,7 +1069,7 @@ export function AgentList({
           {bestRows === null && pinnedShown.length > 0 && (
             <section id={PINNED_ID} aria-labelledby={PINNED_HEADING_ID} className="flex scroll-mt-4 flex-col gap-2">
               <SectionHeader id={PINNED_HEADING_ID} label={t("home.pinned.title")} />
-              <ListColumns rows={pinnedShown} columns={columns} renderRow={(a) => row(a, "herd")} />
+              <ListColumns rows={pinnedShown} columns={columns} renderRow={pinnedRow} />
             </section>
           )}
 
@@ -1174,7 +1186,7 @@ export function AgentList({
           className="flex scroll-mt-4 flex-col gap-2"
         >
           <SectionHeader id={PINNED_HEADING_ID} label={t("home.pinned.title")} />
-          <ListGroup>{pinnedShown.map((a) => row(a, "herd"))}</ListGroup>
+          <ListGroup>{pinnedShown.map(pinnedRow)}</ListGroup>
         </section>
       )}
 
