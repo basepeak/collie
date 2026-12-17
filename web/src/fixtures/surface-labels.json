@@ -310,6 +310,11 @@
    "version": "unversioned",
    "state": "draft"
   },
+  "claude--heads-up-update-available--w139.txt": {
+   "harness": "claude",
+   "version": "unversioned",
+   "state": "idle"
+  },
   "claude--idle-background-shell.txt": {
    "harness": "claude",
    "version": "unversioned",
@@ -1569,6 +1574,11 @@
    "harness": "claude",
    "version": "2.1.331",
    "state": "draft"
+  },
+  "claude--v2346-heads-up-loop-status--w123.txt": {
+   "harness": "claude",
+   "version": "2.1.346",
+   "state": "idle"
   },
   "claude--wizard-multiselect-checked.txt": {
    "harness": "claude",

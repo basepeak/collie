@@ -1187,6 +1187,9 @@ describe("real corpus — pinned so any change to the walk shows up as a diff", 
     // Claude Code 2.1.317: the rating survey over the right-aligned `N% until auto-compact` row (issue 705), styled and plain.
     { fixture: "v2317-survey-context-row--w160", statusRows: 1, draft: null, stripped: 4 },
     { fixture: "v2317-survey-context-row-plain--w160", statusRows: 1, draft: null, stripped: 4 },
+    // A Heads up notice over a status row of known pieces (issue 927): the Homebrew update offer, and a running `/loop` before the update row.
+    { fixture: "heads-up-update-available--w139", statusRows: 2, draft: null, stripped: 6 },
+    { fixture: "v2346-heads-up-loop-status--w123", statusRows: 2, draft: null, stripped: 8 },
     // Claude Code 2.1.317 with the next-steps plugin: a dim ghost suggestion in the box under the `next:` rows, the cursor on its first letter (discussion 659, 2026-11-03).
     { fixture: "v2317-next-steps-suggestions-empty-box--w100", statusRows: 1, draft: null, stripped: 5 },
     { fixture: "v2317-next-steps-suggestions-one-line-draft--w100", statusRows: 1, draft: "also add a docstring", stripped: 5 },
