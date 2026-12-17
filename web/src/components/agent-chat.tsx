@@ -196,6 +196,8 @@ import type {
 } from "@/lib/blocks";
 import { paneMirrorOverride, setPaneMirrorOverride } from "@/lib/mirror-invert";
 import type { Scope } from "@/lib/scope";
+import { paneToggleTarget, programPaneCheck } from "@/lib/pane-toggle";
+import { useRecentPanes } from "@/lib/recent-panes";
 import { Icon } from "@/components/icons/icon";
 
 interface AgentChatProps {
@@ -797,6 +799,22 @@ export function AgentChat({
   // Red only, on purpose: an unseen reply or a working pane is not worth pulling the eye off the
   // pane you are in, and the pane on screen already shows its own state.
   const hereKey = agent ? paneRowKey(agent) : null;
+  // Fork: the one-tap toggle between the assistant (a program pane) and the agent opened last (lib/pane-toggle.ts).
+  // A pane in the list is resolved against the LIST's scope (the root data's), never this pane's own: on a program
+  // pane `scope` names the program session, and a primary pane that names no session would inherit it.
+  const listScope = useMemo(() => rootData?.scope ?? scope ?? {}, [rootData?.scope, scope]);
+  const listSessions = rootData?.sessions;
+  const recentPanes = useRecentPanes();
+  const toggle = useMemo(
+    () =>
+      paneToggleTarget({
+        here: agent,
+        panes: agents,
+        recent: recentPanes,
+        isProgram: programPaneCheck(listScope, servers, listSessions),
+      }),
+    [agent, agents, recentPanes, listScope, listSessions, servers],
+  );
   const elsewhereNeedsYou = agents.some((a) => shownStatus(a) === "blocked" && paneRowKey(a) !== hereKey);
   // The Actions button is pinned on every width class. On a large screen's strip the sidebar beside it is
   // the switcher, so there the belt is not a drag surface (no `ref`) and `pullHandle` is only the button;
@@ -2474,8 +2492,9 @@ export function AgentChat({
   function switchToPane(pane: AgentView) {
     closeDrawer();
     if (paneRowKey(pane) === hereKey) return;
-    // Sideways: a replace that keeps the pane's way up (ADR 0067).
-    nav.side(panePath(pane.paneId, paneScope(scope ?? {}, pane, servers)));
+    // Sideways: a replace that keeps the pane's way up (ADR 0067). Fork: resolved against the list's scope, as the
+    // Actions palette does, so a switch from a program pane does not carry the program's session onto an agent.
+    nav.side(panePath(pane.paneId, paneScope(listScope, pane, servers, listSessions)));
   }
 
   // Jump to another tab in this space by opening one of its panes (the in-pane tab bar).
@@ -2606,6 +2625,7 @@ export function AgentChat({
       : undefined,
   );
   useShortcutHandler("pane_settings", gridless && !programReceipts ? undefined : () => setDrawer("paneSettings"));
+  useShortcutHandler("pane_toggle", toggle === null ? undefined : () => switchToPane(toggle.pane));
   // The Pane menu is the ⋮ button's menu, so it is offered where that button is drawn (a pane that is there, and not in zen, which takes the header off).
   useShortcutHandler(
     "pane_menu",
@@ -2793,6 +2813,24 @@ export function AgentChat({
           // region and this is the right cluster; the two never share an edge and never had to.
           rightLead={
             <div className="flex items-stretch gap-2 pr-3">
+              {/* Fork: the toggle, left of the ⋮. From an agent it opens the assistant, from the assistant it goes
+                  back to the agent opened last: one tap each way. Drawn only when there is somewhere to go. */}
+              {toggle !== null && !zen && (
+                <button
+                  type="button"
+                  onClick={() => switchToPane(toggle.pane)}
+                  {...shortcutTarget("pane_toggle")}
+                  aria-label={toggle.toAssistant ? t("paneToggle.toAssistant") : t("paneToggle.back", { name: paneName(toggle.pane) })}
+                  title={toggle.toAssistant ? t("paneToggle.toAssistant") : t("paneToggle.back", { name: paneName(toggle.pane) })}
+                  data-slot="pane-toggle"
+                  className={cn(
+                    "grid w-11 min-h-11 shrink-0 place-items-center self-stretch rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground active:bg-muted/60 active:text-foreground",
+                    FOCUS_RING,
+                  )}
+                >
+                  <Icon name="pane-toggle" className="size-5" />
+                </button>
+              )}
               {agent ? (
                 <button
                   ref={paneMenuButton}
@@ -4038,9 +4076,10 @@ export function AgentChat({
                       open: drawer === "display",
                       onToggle: () => setDrawer(drawer === "display" ? null : "display"),
                     }}
-                    // No Switch pill and no Files pill (durable-simple, 2026-10-13): the conversation list
-                    // behind the back arrow is how one reaches another conversation, and a program has no
-                    // folder on this machine to show. The belt keeps Display and the program's own section.
+                    // No Files pill (durable-simple, 2026-10-13): a program has no folder on this machine to
+                    // show. Fork: the Actions pill is back, so the assistant reaches every other pane in two
+                    // taps, as every agent pane reaches it.
+                    pullHandle={pullHandle}
                     hand={handOf(prefs)}
                     aboveBelt={paneNav.handle}
                     onSent={onSent}

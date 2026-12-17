@@ -399,6 +399,7 @@ export const LUCIDE = {
   "pane-navigation": Move,
   "pane-settings": SlidersHorizontal,
   "pane-switcher": Layers,
+  "pane-toggle": ArrowRightLeft,
   "paste": ClipboardPaste,
   "phone": Smartphone,
   "phone-draft": Smartphone,

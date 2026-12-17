@@ -227,6 +227,7 @@ export const ICONOIR = {
   "pane-navigation": "drag", // pane navigation setting · lucide Move
   "pane-settings": "control-slider", // pane settings · lucide SlidersHorizontal
   "pane-switcher": "multi-window", // switch pane (belt Switch mark) · lucide Layers
+  "pane-toggle": "input-output", // jump between the assistant and the last agent pane · lucide ArrowRightLeft
   "paste": "paste-clipboard", // paste from the clipboard · lucide ClipboardPaste
   "phone": "smartphone-device", // this phone · lucide Smartphone
   "phone-draft": "smartphone-device", // a draft kept on this phone · lucide Smartphone

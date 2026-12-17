@@ -44,7 +44,7 @@ import { TrickAnswerRow, useAnsweredTrickCard } from "@/components/trick-answer-
 import { WalkyCard } from "@/components/walky-card";
 import { WalkyIds } from "@/components/walky-id-chip";
 import { useWalkyLive, useWalkyLog, useWalkyReads, useWalkySelf } from "@/components/walky-log";
-import { sentTargetWords } from "@/components/walky-name-chip";
+import { sentTargetWords, WalkyBodyText } from "@/components/walky-name-chip";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Collapse } from "@/components/ui/collapse";
@@ -604,11 +604,11 @@ function ViewUserTurn({ text, ts }: { text: string; ts?: string }) {
  * on a ground of its own hue and had only its edge left to separate it. Two colours, two jobs: the
  * blue is "this is literal", the orange is "this is yours".
  */
-export function UserTurn({ text, ts, pending, pendingAt, notInLog = false, clamp = false }: { text: string; ts?: string; pending?: PendingState; pendingAt?: number; notInLog?: boolean; clamp?: boolean }) {
+export function UserTurn({ text, ts, pending, pendingAt, notInLog = false, clamp = false, walkyText = false }: { text: string; ts?: string; pending?: PendingState; pendingAt?: number; notInLog?: boolean; clamp?: boolean; walkyText?: boolean }) {
   const look = useChatLook().userTurn;
   const time = ts && pending === undefined ? clockTimeOf(ts) : "";
   if (look === "time-end" || look === "hug") {
-    return <BareUserTurn text={text} time={time} pending={pending} pendingAt={pendingAt} notInLog={notInLog} hug={look === "hug"} clamp={clamp} />;
+    return <BareUserTurn text={text} time={time} pending={pending} pendingAt={pendingAt} notInLog={notInLog} hug={look === "hug"} clamp={clamp} walkyText={walkyText} />;
   }
   // Chat look B3 (lib/chat-look.ts): the well on the neutral ground, the orange left on the icon alone.
   const neutral = look === "neutral";
@@ -652,7 +652,7 @@ export function UserTurn({ text, ts, pending, pendingAt, notInLog = false, clamp
           </span>
         )}
       </div>
-      <p className={cn("font-content whitespace-pre-wrap break-words text-sm", clamp && "line-clamp-4")}>{text}</p>
+      <p className={cn("font-content whitespace-pre-wrap break-words text-sm", clamp && "line-clamp-4")}>{walkyText ? <WalkyBodyText text={text} /> : text}</p>
     </div>
   );
 }
@@ -689,7 +689,9 @@ function EnvelopeTurn({ text, ts, header }: { text: string; ts?: string; header:
     if (answeredCard !== undefined && standing.row.kind === "operator") return <TrickAnswerRow row={standing.row} decision={answeredCard} />;
     return <WalkyCard row={standing.row} />;
   }
-  return <UserTurn text={text} ts={ts} notInLog={absent && absentSince !== null && reads > absentSince} />;
+  // Fork: no card, but the sender's address in the header still opens its session (a durable pane, the assistant's
+  // Inbox, receives messages through its program, so its own log does not hold them).
+  return <UserTurn text={text} ts={ts} notInLog={absent && absentSince !== null && reads > absentSince} walkyText />;
 }
 
 /**
@@ -705,6 +707,7 @@ function BareUserTurn({
   notInLog,
   hug,
   clamp,
+  walkyText = false,
 }: {
   text: string;
   time: string;
@@ -715,6 +718,8 @@ function BareUserTurn({
   hug: boolean;
   /** At most four lines, the agent view's request block's (components/agent-view-screen.tsx). */
   clamp: boolean;
+  /** Fork: the turn opens with a walky header: an address a live pane holds becomes a chip that opens that pane. */
+  walkyText?: boolean;
 }) {
   const meta = time !== "" || notInLog || pending !== undefined;
   return (
@@ -730,7 +735,7 @@ function BareUserTurn({
       {/* The caption row is gone, so the speaker is named for the screen reader alone. */}
       <span className="sr-only">{t("transcript.youLabel")}</span>
       <p className={cn(USER_WELL_TEXT, clamp && "line-clamp-4")}>
-        {text}
+        {walkyText ? <WalkyBodyText text={text} /> : text}
         {meta && (
           <span className={USER_WELL_META}>
             {time && <span className={USER_WELL_TIME}>{time}</span>}
