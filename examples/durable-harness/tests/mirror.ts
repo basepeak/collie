@@ -15,7 +15,7 @@ import type { Opened, Transport } from "../../durable-member/tests/protocol-suit
 import { FakeWorld } from "./fake-world.ts";
 import { TOKEN, withToken } from "./rig.ts";
 
-const ALL: Required<Omit<Caps, "terminal">> = { asks: true, starters: true, send: true, steer: true, abort: true, rename: true, close: true, actions: true, history: true, reopen: true };
+const ALL: Required<Omit<Caps, "terminal">> = { asks: true, starters: true, send: true, steer: true, abort: true, rename: true, close: true, actions: true, history: true, reopen: true, attachments: true };
 
 let epochs = 0;
 

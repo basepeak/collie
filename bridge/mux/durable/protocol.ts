@@ -8,7 +8,7 @@
 
 import { isAbsolute } from "node:path";
 
-import { type AgentStatus, type Ask, type AskField, type AskPushText, PANE_ACTION_ICONS, type PaneAction, type WalkyOrigin } from "../../types.ts";
+import { type AgentStatus, type Ask, type AskField, type AskPushText, PANE_ACTION_ICONS, type PaneAction, type SendAttachment, type WalkyOrigin } from "../../types.ts";
 import type { MuxPane, MuxSnapshot, MuxSpace, MuxTab } from "../types.ts";
 import {
   actionLabelOf,
@@ -126,6 +126,8 @@ export interface DurableCaps {
   readonly history: boolean;
   /** It shows a closed conversation again when asked (WIRE.md section 7.16). */
   readonly reopen: boolean;
+  /** It takes photos and files with a send (fork, WIRE.md 7.18). */
+  readonly attachments: boolean;
 }
 
 export interface DurableHello {
@@ -448,6 +450,7 @@ export function parseHello(text: string): Parsed<DurableHello> {
       actions: flag("actions"),
       history: flag("history"),
       reopen: flag("reopen"),
+      attachments: flag("attachments"),
     },
   });
 }
@@ -1433,6 +1436,8 @@ export interface DurableControlBody {
   steer?: true;
   /** A send only: the walky message it carries (fork, WIRE.md 7.17). */
   walky?: WalkyOrigin;
+  /** A send only, to a program with `caps.attachments`: the photos and files (fork, WIRE.md 7.18). */
+  attachments?: readonly SendAttachment[];
   /** Exactly one of `turnId` and `askId`. */
   turnId?: string;
   askId?: string;

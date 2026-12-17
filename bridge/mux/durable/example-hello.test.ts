@@ -61,7 +61,7 @@ describe.skipIf(!RUNS)("hello.ts against the real adapter", () => {
     const session = adapter.program()?.session;
     expect(session?.version).toBe(1);
     expect(session?.hostName).toBe("hello");
-    expect(session?.caps).toEqual({ asks: true, starters: false, send: false, steer: false, abort: false, rename: false, close: false, actions: false, history: false, reopen: false });
+    expect(session?.caps).toEqual({ asks: true, starters: false, send: false, steer: false, abort: false, rename: false, close: false, actions: false, history: false, reopen: false, attachments: false });
   });
 
   test("example: hello.ts puts one pane in the snapshot, and it waits on one ask with Yes and No", async () => {

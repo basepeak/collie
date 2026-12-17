@@ -43,6 +43,13 @@ import { VoiceTakeover } from "@/components/voice-takeover";
 import { usePhoneEngineUse } from "@/hooks/use-phone-engine";
 import { useSttRecorder } from "@/hooks/use-stt-recorder";
 import { useHandsFree, useSttCapability } from "@/lib/stt";
+import { ActionRow } from "@/components/action-sheet-rows";
+import { AnchoredMenu } from "@/components/ui/anchored-menu";
+import { AttachmentChip, type ComposerAttachment } from "@/components/attachment-chip";
+import { acceptAttribute, attachmentKind, limitMb, PHOTO_ACCEPT, rejectAttachment, uploadLimits } from "@/lib/attachments";
+import { useUploadCapability } from "@/lib/operator-config";
+import { describeApiError } from "@/lib/api-error-message";
+import { uploadFile } from "@/lib/api";
 
 // THE COMPOSER OF A PANE WITH NO SCREEN (ADR 0101).
 //
@@ -215,7 +222,14 @@ export function DurableComposer({
   const canSteer = steerOffered(status);
   const canStop = stopOffered(status, target);
   const steerNow = steer && canSteer;
-  const hasDraft = input.trim() !== "";
+  // ── PHOTOS AND FILES (fork, WIRE.md 7.18): uploaded as for a terminal pane, then named on the send by upload id ──
+  const limits = uploadLimits(useUploadCapability());
+  const [files, setFiles] = useState<ComposerAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const photoRef = useRef<HTMLInputElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const hasDraft = input.trim() !== "" || files.length > 0;
   const off = locked || offline;
 
   // ── VOICE: the terminal composer's microphone, recorder and takeover (components/composer.tsx) ──────────────
@@ -297,12 +311,74 @@ export function DurableComposer({
     saveDraft(scope, paneId, kept);
   }
 
+  /** Upload the picked files, at most four held at once; each becomes a chip. */
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = [...(e.target.files ?? [])];
+    e.target.value = "";
+    if (picked.length === 0 || off) return;
+    setUploading(true);
+    try {
+      for (const file of picked) {
+        if (filesNow.current.length >= 4) {
+          setStatus(t("durable.attach.tooMany"), "error");
+          break;
+        }
+        const rejected = rejectAttachment(file, limits);
+        if (rejected === "tooLarge") {
+          setStatus(t("composer.upload.tooLarge", { max: limitMb(limits) }), "error");
+          continue;
+        }
+        if (rejected === "badType") {
+          setStatus(t("composer.upload.badType", { name: file.name }), "error");
+          continue;
+        }
+        try {
+          const res = await uploadFile(paneId, file, scope);
+          if (!res.ok) {
+            setStatus(describeApiError(res), "error");
+            continue;
+          }
+          const kind = attachmentKind(file, limits);
+          const chip: ComposerAttachment = { n: nextFile.current++, path: res.path, name: file.name, kind };
+          if (kind === "image") chip.previewUrl = URL.createObjectURL(file);
+          filesNow.current = [...filesNow.current, chip];
+          setFiles(filesNow.current);
+        } catch (err) {
+          setStatus(describeThrownError(err), "error");
+        }
+      }
+    } finally {
+      setUploading(false);
+    }
+  }
+  const filesNow = useRef<ComposerAttachment[]>([]);
+  const nextFile = useRef(1);
+  function dropFile(n: number) {
+    filesNow.current = filesNow.current.filter((f) => f.n !== n);
+    setFiles(filesNow.current);
+  }
+  function clearFiles() {
+    for (const f of filesNow.current) if (f.previewUrl !== undefined) URL.revokeObjectURL(f.previewUrl);
+    filesNow.current = [];
+    setFiles([]);
+  }
+  /** The upload ids of the held files, as the send names them: the file name the bridge minted. */
+  const fileRefs = () => filesNow.current.map((f) => ({ id: f.path.split(/[\\/]/u).at(-1) ?? f.path, name: f.name }));
+
   /** Send the draft, or `spoken`: a hands-free transcript, which never touches the draft. */
   async function send(spoken?: string) {
-    const text = (spoken ?? input).trim();
+    const words = (spoken ?? input).trim();
+    const withFiles = spoken === undefined && filesNow.current.length > 0;
+    // Files with no words: the text names them, since a send carries 1 byte at least.
+    const text = words === "" && withFiles ? filesNow.current.map((f) => f.name).join(", ") : words;
     if (text === "" || off || sending) return;
     if (textRouteFor({ program: true, crew: !isLead(scope), sendProtocol }, steerNow) === "api-send") {
-      await sendThroughProtocol(text);
+      await sendThroughProtocol(text, withFiles);
+      return;
+    }
+    if (withFiles) {
+      // The program's own route takes no files: only a durable agent on this machine, through the Send Protocol, does.
+      setStatus(t("durable.attach.notHere"), "error");
       return;
     }
     setRefusal(null);
@@ -345,10 +421,11 @@ export function DurableComposer({
 
   // One Send Protocol request. The id is kept for a retry of the same intent only while no answer came,
   // so a lost answer never sends twice; any answer ends the intent, as in the terminal composer.
-  async function sendThroughProtocol(text: string) {
+  async function sendThroughProtocol(text: string, withFiles = false) {
     // Keyed on the text alone: while no answer came, the same text is the same request, even after the
     // next read moved the turn, so a retry never sends twice. The bridge checks the turn by the revision.
-    const id = requestIdFor(sendIntent.current, `protocol\u0000${text}`, mintRequestId);
+    const refs = withFiles ? fileRefs() : [];
+    const id = requestIdFor(sendIntent.current, `protocol\u0000${text}\u0000${refs.map((r) => r.id).join(",")}`, mintRequestId);
     sendIntent.current = id;
     const key = paneScopeKey(scope, paneId);
     refocus.current = document.activeElement === field.current;
@@ -362,7 +439,8 @@ export function DurableComposer({
     let error = "";
     try {
       // The revision names the turn the phone saw; 0 names none, and the bridge then checks no turn.
-      const body: SendRequestBody = { id: id.requestId, pane: paneId, text, mode: "send", revision: revision > 0 ? revision : undefined };
+      const plain: SendRequestBody = { id: id.requestId, pane: paneId, text, mode: "send", revision: revision > 0 ? revision : undefined };
+      const body: SendRequestBody = refs.length === 0 ? plain : Object.assign(plain, { attachments: refs });
       reply = await postProgramSend(body, scope);
     } catch (thrown) {
       error = describeThrownError(thrown);
@@ -379,6 +457,7 @@ export function DurableComposer({
     sendIntent.current = null;
     const reading = readSend(reply);
     if (reading.clear) {
+      if (withFiles) clearFiles();
       // The pending line stays: the program's own item takes its place, and closes the receipt as effective.
       setPendingState(key, id.requestId, "sent");
       flashSent();
@@ -491,6 +570,13 @@ export function DurableComposer({
           />
         )}
       </Collapse>
+      {canSend && files.length > 0 && (
+        <div data-slot="durable-attachments" className="mb-1 flex flex-wrap gap-1" aria-label={t("composer.attach.listAria")}>
+          {files.map((f) => (
+            <AttachmentChip key={f.n} attachment={f} disabled={sending} onRemove={() => dropFile(f.n)} />
+          ))}
+        </div>
+      )}
       {canSend && (
       <div
         data-slot="composer-box"
@@ -500,6 +586,42 @@ export function DurableComposer({
           locked && "bg-muted/40",
         )}
       >
+        <div className="relative shrink-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn(TOOLBAR_TAP_TARGET, "size-9 shrink-0 rounded-full text-muted-foreground")}
+            disabled={off || sending || uploading}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setPicking(true)}
+            aria-label={t("composer.attach.aria")}
+            aria-haspopup="dialog"
+            aria-expanded={picking}
+          >
+            {uploading ? <Icon name="busy" className="size-4 animate-spin" /> : <Icon name="attach" className="size-4" />}
+          </Button>
+          <AnchoredMenu open={picking} onClose={() => setPicking(false)} label={t("composer.attach.title")} className={hand === "left" ? undefined : "right-auto left-0"}>
+            <ActionRow
+              icon={<Icon name="image" aria-hidden="true" className="size-4 shrink-0" />}
+              label={t("composer.attach.photos")}
+              onClick={() => {
+                setPicking(false);
+                photoRef.current?.click();
+              }}
+            />
+            <ActionRow
+              icon={<Icon name="file-text" aria-hidden="true" className="size-4 shrink-0" />}
+              label={t("composer.attach.files")}
+              onClick={() => {
+                setPicking(false);
+                fileRef.current?.click();
+              }}
+            />
+          </AnchoredMenu>
+          <input ref={photoRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(e) => void onPick(e)} />
+          <input ref={fileRef} type="file" accept={acceptAttribute(limits)} multiple hidden onChange={(e) => void onPick(e)} />
+        </div>
         <ChatInput
           ref={field}
           value={input}
