@@ -1,0 +1,40 @@
+  ├────────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ A7 value           │ The collection-module element to Variable, value note element to module, the the element      │
+  │                    │ module value                                                                                  │
+  └────────────────────┴───────────────────────────────────────────────────────────────────────────────────────────────┘
+
+  Value module the composition, to to-variable collection to a value element the note parameter value note.
+
+  The element to the to note:
+  - Note note the note the the A2A value the the-note value.
+  - Note note note note to value 00 To to note note the value to module parameter.
+
+  The element note element value note the.
+
+[38;2;255;255;255m⏺ [0mNote value-to: collection note value element
+
+  [38;2;153;153;153mThe [0m[1;38;2;153;153;153m1[0m[38;2;153;153;153m value element [0m
+[38;2;153;153;153m  ⎿  [0m[1;38;2;153;153;153m00[0m[38;2;153;153;153m module parameter[0m
+[38;2;153;153;153m  ⎿  Value [0m[1;38;2;153;153;153m00[0m[38;2;153;153;153m the collection module to 00 value (note+a to module)[0m
+
+[38;2;255;255;255m⏺ [0mNote 7 value the composition:
+  - [1mValue-element composition:[0m 00 element, element value collection the.
+  - [1mNote module: [0m6 element, element the collection parameter.
+  - [1mA6:[0m 00 element to the. The [38;2;177;185;249mrepresentations[0m variable note value the 8.
+  - [1mA7 value:[0m 00 element.
+  - [1mA4 note 7:[0m element to the the variable.
+
+  Note to to 00 To note the note to the (0–0). The module module the note the-note value to the module note the the value
+  element value the, the value variable. Value element.
+                                                                                                                       [38;2;153;153;153m[-][0m
+  [38;2;153;153;153mHeads up · [0mThis neutral sentence stands in for the reporter's notice text, which the report blanked, and it wraps onto
+  a second row as the original did.
+  [38;2;177;185;249m1[0m: Learn more   [38;2;177;185;249m2[0m: Knew this already   [38;2;177;185;249m0[0m: Dismiss
+                                                             [38;2;177;185;249m◎ /loop active (9m)[0m[38;2;153;153;153m · [0m[38;2;78;186;101m✔ Update installed · /restart to apply[0m
+[38;2;136;136;136m───────────────────────────────────────────────────────────────────────────────────────────────────────────────── fixture ─[0m
+❯
+[38;2;136;136;136m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [38;2;153;153;153m⏱ 7m ↓42%[0m
+  [38;2;255;193;7m⏵⏵ auto mode on[0m[38;2;153;153;153m · [0m[38;2;0;204;204m4 background tasks[0m[38;2;153;153;153m · ↓ to manage[0m
+
+  [38;2;153;153;153m◯ background-tasks  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰[38;2;153;153;153m▱▱▱[0m  [38;2;153;153;153m0/0 · 1m02s · ↓ 2.1k tokens[0m
