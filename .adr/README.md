@@ -331,6 +331,7 @@ The rule today: [0146](./0146-a-durable-agent-is-a-session-with-no-screen-that-a
 | # | Decision | Status |
 | --- | --- | --- |
 | [0146](./0146-a-durable-agent-is-a-session-with-no-screen-that-acts-by-id.md) | A durable agent is a session with no screen; asks and controls act only by id, with a receipt. | Accepted |
+| [0209](./0209-a-durable-agent-takes-a-walky-message-whole.md) | A walky message into a durable agent goes through its program driver, whole (header, body, closing line), held while the program cannot take it; no read operation on the wire; the agent sends one as a `message` event, as its pane. | Accepted |
 | [0099](./0099-a-durable-program-is-a-mux-with-no-screen.md) | A durable program is a mux adapter with no screen. | Superseded by 0146 |
 | [0100](./0100-an-ask-travels-as-data-and-is-answered-by-id.md) | An ask travels as pane data and is answered by its id, with a receipt. | Superseded by 0146 |
 | [0101](./0101-a-control-on-a-screenless-pane-names-the-turn-it-saw.md) | A send or an abort on a screenless pane names the turn it saw; a stale name gets 409. | Superseded by 0146 |

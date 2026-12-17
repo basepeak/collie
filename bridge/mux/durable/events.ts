@@ -29,7 +29,7 @@
 
 import { REPLY_CAPS } from "./clean.ts";
 import { DurableUnreachable, type DurableTransport } from "./client.ts";
-import { parseEvents, type DurableEvent, type DurableSnapshot } from "./protocol.ts";
+import { parseEvents, type DurableEvent, type DurableMessageEvent, type DurableSnapshot } from "./protocol.ts";
 
 /**
  * The budget for one events read over the socket (WIRE.md section 7.6). The adapter passes the
@@ -75,6 +75,32 @@ export function tapUserItems(sink: DurableEventSink, took: (key: string, request
           took(key, event.item.requestId);
         } catch (err) {
           console.warn(`[durable] a user item listener failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      return wrote;
+    },
+  };
+  if (sink.pathOf !== undefined) tapped.pathOf = sink.pathOf.bind(sink);
+  if (sink.loadCursor !== undefined) tapped.loadCursor = sink.loadCursor.bind(sink);
+  if (sink.saveCursor !== undefined) tapped.saveCursor = sink.saveCursor.bind(sink);
+  return tapped;
+}
+
+/**
+ * A sink that tells `took` about every walky `message` event (fork, WIRE.md 7.17), after `sink` recorded the
+ * events. A replay tells again; the listener sends one message per request id. A listener that throws never
+ * stops the log.
+ */
+export function tapMessages(sink: DurableEventSink, took: (key: string, message: DurableMessageEvent) => void): DurableEventSink {
+  const tapped: DurableEventSink = {
+    async apply(key, events, trimmed) {
+      const wrote = await sink.apply(key, events, trimmed);
+      for (const event of events) {
+        if (event.type !== "message") continue;
+        try {
+          took(key, event);
+        } catch (err) {
+          console.warn(`[durable] a message listener failed: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       return wrote;

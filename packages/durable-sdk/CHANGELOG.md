@@ -4,6 +4,11 @@
 Each version names the durable wire version it speaks. Until the package leaves the `experimental` dist-tag, a minor
 release may change the API.
 
+## [0.4.0]
+
+- **A program can send a WalkyTalky message from a pane** (basepeak/collie fork). `pane.event({ type: "message", requestId, to | replyTo, body, subject? })` appends a `message` event, and a Collie of this fork sends it as that pane's agent (WIRE.md 7.17). The body is 1 to 4,000 characters, `to`, `replyTo` and `subject` at most 256; a bad one is a `TypeError`, never cut. A Collie without the fork ignores the event.
+- **A send that carries a WalkyTalky message names it.** `SendContext.walky` (and `SendHookRequest.walky`) holds the message id, the kind Collie proved (`agent`, `operator`, `client`), the sender, `replyTo`, the subject and the body alone, from a Collie of the fork. The text still carries the whole message. A `walky` field that does not read is left out, and the send is taken as before. `readWalkyOrigin` and `WalkyOrigin` are exported. In `./pi`, `showConversation` hands `walky` to a program's own `submit` (`Submit`'s input gains `walky?`); Pi Durable's own submit still gets the text alone. The wire is unchanged otherwise: `WIRE_VERSION` stays 1.
+
 ## [0.3.1]
 
 - **`systemdUnitOf(pid)` accepts only one path shape.** It reads the cgroup v2 line (`0::<path>`) of `/proc/<pid>/cgroup` and names a unit only when the path is exactly `/user.slice/user-<uid>.slice/user@<uid>.service/`, then zero or more `<name>.slice` segments, then one last `<name>.service` or `<name>.scope` with nothing after it. `<uid>` is the uid that runs the SDK. In 0.3.0 it took the last `.service` or `.scope` segment anywhere in any line, so a process in a cgroup it made inside another unit (`.../evil.service/collie.service`), a system unit and another user's unit of the same name all matched. Those, and a file with only cgroup v1 lines, now give undefined, so a `callerCheck` built on it refuses them. It still never throws. It checks where systemd placed the process: a process of your user can move itself into a unit's cgroup (its pid into `cgroup.procs`), so it is a convenience, not a wall, and the sandbox stays the gate.

@@ -13,6 +13,7 @@ export type { CallInfo, CoreState } from "./handle.ts";
 export { handle, hello, versionLine } from "./handle.ts";
 export type { AskSink, PaneHandle, PaneOptions, SendContext, SinkReply, StoreSeams, TabHandle, WorkspaceHandle } from "./layout.ts";
 export { AnswerDecided, AskClosed, askIdFor, cleanConversationRow, cleanItem, mintId, Store } from "./layout.ts";
+export { readWalkyOrigin, type WalkyOrigin } from "./walky.ts";
 export type { FoldedJournal, FoldedReceipt, JournalAnswer, JournalAsk, JournalExpire, JournalReceipt, JournalRecord, SeededAsk } from "./journal.ts";
 export { foldJournal, isTerminal, parseJournal } from "./journal.ts";
 export {
