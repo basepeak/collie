@@ -229,6 +229,14 @@ describe("itemsOf and a walky talky envelope (M62)", () => {
     parts: [{ kind: "text" as const, text }],
   });
 
+  it("finds the header behind a program's send stamp, and draws the turn without the stamp (fork)", () => {
+    const [item] = itemsOf(envelope("[Mon 14.12 22:51] [walky-talky wt_k3f9x2m8q1a0] from agent lodge/w6:p3 (claude, x#y)\nbody"));
+    expect(item).toMatchObject({ kind: "user", walky: { id: "wt_k3f9x2m8q1a0", kind: "agent" } });
+    expect(item && "text" in item ? item.text : "").not.toContain("[Mon 14.12");
+    const [plain] = itemsOf(envelope("[Tue 15.12 11:15] run notes-digest now"));
+    expect(plain).toMatchObject({ kind: "user", text: "run notes-digest now" });
+  });
+
   it("tags a user turn whose first line is a header, with what the header claims", () => {
     const [item] = itemsOf(envelope("[walky-talky wt_k3f9x2m8q1a0] from agent lodge/w6:p3 (claude, x#y) reply to wt_8ab2c3d4e5f6\nbody"));
     expect(item).toMatchObject({ kind: "user", walky: { id: "wt_k3f9x2m8q1a0", kind: "agent", replyTo: "wt_8ab2c3d4e5f6" } });

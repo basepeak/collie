@@ -14,6 +14,7 @@
 
 import type { ToolCall, TranscriptEntry, TranscriptPart } from "./types";
 import { withoutWalkyCloser } from "./closing-marks";
+import { withoutSendStamp } from "./send-stamp";
 import { firstLine, parseEnvelopeHeader, type EnvelopeHeader } from "./walky";
 
 /** What became of a tool call, as a card colours it. */
@@ -177,9 +178,12 @@ export function itemsOf(entry: TranscriptEntry, showCompactions = false): ChatIt
         // never gets here: it is its own item above.)
         if (!part.text.trim()) return;
         if (said === "user") {
-          const header = firstText ? parseEnvelopeHeader(firstLine(part.text)) : null;
+          // Fork: a program may start each input with its send time for the model (`[Tue 15.12 11:15] `); the turn
+          // already shows its time, so the stamp is not drawn, and a WalkyTalky header behind it is still found.
+          const raw = firstText ? withoutSendStamp(part.text) : part.text;
+          const header = firstText ? parseEnvelopeHeader(firstLine(raw)) : null;
           // A typed WalkyTalky message ends with its closing line (closing marks, step 2); the turn shows it without.
-          const text = header === null ? part.text : withoutWalkyCloser(part.text, header.id);
+          const text = header === null ? raw : withoutWalkyCloser(raw, header.id);
           const item: ChatItem = { id, ts, kind: said, text, ...asked };
           if (header !== null) item.walky = header;
           firstText = false;

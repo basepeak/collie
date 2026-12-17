@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Icon } from "@/components/icons/icon";
 
 import { AgentIcon } from "@/components/agent-icon";
-import { ItemView, PendingTurn, ToolGroup, groupRuns, standsAlone } from "@/components/chat-cards";
+import { ActivityGroup, ItemView, PendingTurn, ToolGroup, groupRuns, isActivityGroup, standsAlone } from "@/components/chat-cards";
 import { StreamBlock } from "@/components/stream-block";
 import { PromptPin } from "@/components/prompt-pin";
 import { StatusDot } from "@/components/status-badge";
@@ -731,8 +731,9 @@ export function SessionStream({
     return groupRuns(
       entries.flatMap((e) => itemsOf(e, showCompactions).map((item) => (working ? item : finished(item)))),
       showToolCalls ? 3 : 1,
+      durable,
     );
-  }, [window.entries, showToolCalls, showCompactions, revision, working]);
+  }, [window.entries, showToolCalls, showCompactions, revision, working, durable]);
 
   // THE PERSON'S OWN LINES THE PROGRAM HAS NOT WRITTEN BACK YET (lib/durable-pending.ts). Only a durable pane's composer
   // puts any, so every other pane has none and draws nothing here. A line goes when an item of the program's matches it.
@@ -909,7 +910,9 @@ export function SessionStream({
       if (frame !== 0) cancelAnimationFrame(frame);
     };
   }, [blocks, listRef]);
-  const pin = savedCopy === null ? pinAt(prompts, top, lastPrompt, holdsLastPrompt, window.hasOlder) : null;
+  // Fork: no prompt pin on a durable conversation (the assistant's Inbox). Its turns are short exchanges, so the pin
+  // names a prompt the reader still sees, and on the hugging look it floats beside the text it covers.
+  const pin = savedCopy === null && !durable ? pinAt(prompts, top, lastPrompt, holdsLastPrompt, window.hasOlder) : null;
   // The pin a reader at the very top sees. While there is one, the top edge starts under it: the pin
   // floats over the scrollport, and a reported prompt (a phone with no history of the session yet)
   // sat on "Load older" and took its tap (2026-10-17). It follows what the stream holds, never the
@@ -1153,7 +1156,7 @@ export function SessionStream({
             className={rhythm === "" ? blockBox(index, blocks.length) : `${blockBox(index, blocks.length)} ${rhythm}`}
           >
             {opensRun && <AgentHead agent={agent} ts={first.ts} />}
-            {drawn ? <ItemView item={group[0]!} /> : <ToolGroup items={group} liveOpens={showToolCalls} />}
+            {drawn ? <ItemView item={group[0]!} /> : isActivityGroup(group) ? <ActivityGroup items={group} pinned={pins?.pinned} /> : <ToolGroup items={group} liveOpens={showToolCalls} />}
             {asks === undefined || askList === undefined ? null : asksAt(blocks, askList.shown, index).map((ask) => <AskCard key={ask.id} ask={ask} {...asks.card} />)}
           </StreamBlock>
         );
