@@ -57,6 +57,11 @@ describe("acceptAttribute", () => {
     const limits: UploadCapability = { maxBytes: 1, imageTypes: [], textTypes: ["rb"] };
     expect(acceptAttribute(limits)).toBe("image/*,.rb");
   });
+
+  it("offers the document types between the images and the text", () => {
+    const limits: UploadCapability = { maxBytes: 1, imageTypes: ["png"], docTypes: ["pdf"], textTypes: ["md"] };
+    expect(acceptAttribute(limits)).toBe("image/*,.png,.pdf,.md");
+  });
 });
 
 describe("the photos half of the picker", () => {
@@ -68,6 +73,7 @@ describe("the photos half of the picker", () => {
     const images: UploadCapability = { maxBytes: 1, imageTypes: ["png"], textTypes: [] };
     expect(offersFiles(images)).toBe(false);
     expect(offersFiles({ ...images, textTypes: ["md"] })).toBe(true);
+    expect(offersFiles({ ...images, docTypes: ["pdf"] })).toBe(true);
   });
 
   it("the pre-attachment fallback asks nothing: it has one answer to give", () => {
@@ -110,6 +116,12 @@ describe("rejectAttachment", () => {
   it("accepts notes.md when the published limits list md in textTypes", () => {
     const file = new File(["x"], "notes.md", { type: "text/markdown" });
     expect(rejectAttachment(file, limits)).toBeNull();
+  });
+
+  it("accepts report.pdf when the host publishes pdf in docTypes, and refuses it on an older host", () => {
+    const file = new File(["%PDF-1.7"], "report.pdf", { type: "application/pdf" });
+    expect(rejectAttachment(file, { ...limits, docTypes: ["pdf"] })).toBeNull();
+    expect(rejectAttachment(file, limits)).toBe("badType");
   });
 
   it("refuses app.rb as badType when the limits don't list rb", () => {
