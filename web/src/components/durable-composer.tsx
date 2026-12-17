@@ -39,6 +39,10 @@ import type { AgentStatus, Ask, PaneAction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { mintRequestId } from "@/lib/worktree-name";
 import { Icon } from "@/components/icons/icon";
+import { VoiceTakeover } from "@/components/voice-takeover";
+import { usePhoneEngineUse } from "@/hooks/use-phone-engine";
+import { useSttRecorder } from "@/hooks/use-stt-recorder";
+import { useHandsFree, useSttCapability } from "@/lib/stt";
 
 // THE COMPOSER OF A PANE WITH NO SCREEN (ADR 0101).
 //
@@ -88,6 +92,11 @@ import { Icon } from "@/components/icons/icon";
 // the thumb (components/send-notice.tsx), and a send the program takes for after its turn says Queued.
 // Steer and Stop stay on the program's own routes: a steer is not part of the Send Protocol. A program
 // on a crew member keeps the program's own send route (lib/send-path.ts).
+//
+// VOICE (fork, on ADR 0029 and ADR 0096). The same microphone as the terminal composer: shown when the host has
+// a speech provider or this phone runs the engine, as the primary button while the field is empty and beside
+// Send while it holds a draft. A transcript lands in the draft; hands-free sends it at once through the same
+// send as the Send button, but only into an empty field, never over words typed and not read.
 //
 // The belt keeps what is not about a screen: the Display button, the Switch pill and the Changes
 // pill. The Keys, Type and Quick buttons are not drawn, because there is nothing for them to type
@@ -209,6 +218,71 @@ export function DurableComposer({
   const hasDraft = input.trim() !== "";
   const off = locked || offline;
 
+  // ── VOICE: the terminal composer's microphone, recorder and takeover (components/composer.tsx) ──────────────
+  const stt = useSttCapability();
+  const phoneUse = usePhoneEngineUse();
+  const phoneUsable = phoneUse === "phone";
+  const micShown = canSend && (stt !== null || phoneUsable);
+  const micAvailable = phoneUsable || stt?.available === true;
+  const handsFree = useHandsFree();
+  const openedByKeyboard = useRef(false);
+  const recorder = useSttRecorder({
+    enabled: micShown && micAvailable && !off,
+    engine: phoneUse === "host" ? "host" : "phone",
+    host: stt,
+    paneKey: paneScopeKey(scope, paneId),
+    suspended: off,
+    onTranscript: acceptTranscript,
+    onError: (message) => setStatus(message, "error"),
+  });
+  const micInert = !micAvailable || off;
+  const micAria = !micAvailable
+    ? (stt?.reason ?? t("composer.mic.unavailable"))
+    : recorder.phase === "recording"
+      ? t("composer.mic.stopAria")
+      : t("composer.mic.recordAria");
+
+  /** A finished transcript: sent at once with hands-free into an empty field, else put in the draft at the caret. */
+  function acceptTranscript(transcript: string) {
+    const empty = (field.current?.value ?? input).trim() === "";
+    if (handsFree && empty && !off && !sending) {
+      void send(transcript);
+      return;
+    }
+    const el = field.current;
+    const prev = el?.value ?? input;
+    const start = el?.selectionStart ?? prev.length;
+    const end = el?.selectionEnd ?? prev.length;
+    const before = prev.slice(0, start);
+    const inserted = before !== "" && !/\s$/u.test(before) ? ` ${transcript}` : transcript;
+    edit(`${before}${inserted}${prev.slice(end)}`);
+    const caret = start + inserted.length;
+    setTimeout(() => {
+      const box = field.current;
+      if (box === null) return;
+      box.focus();
+      box.setSelectionRange(caret, caret);
+    }, 0);
+  }
+
+  function onMic(e: { detail: number }) {
+    if (micInert && recorder.phase !== "recording") {
+      setStatus(!micAvailable ? (stt?.reason ?? t("composer.mic.unavailable")) : off ? lockedWhy : t("composer.send.reconnect"), "info");
+      return;
+    }
+    openedByKeyboard.current = e.detail === 0;
+    if (recorder.phase === "recording") recorder.stopAndSend();
+    else recorder.start();
+  }
+  const micIcon =
+    recorder.phase === "transcribing" ? (
+      <Icon name="busy" className="size-4 animate-spin" />
+    ) : recorder.phase === "recording" ? (
+      <Icon name="stop" className="size-4" />
+    ) : (
+      <Icon name="mic" className="size-4" />
+    );
+
   function edit(value: string) {
     setInput(value);
     saveDraft(scope, paneId, value);
@@ -223,8 +297,9 @@ export function DurableComposer({
     saveDraft(scope, paneId, kept);
   }
 
-  async function send() {
-    const text = input.trim();
+  /** Send the draft, or `spoken`: a hands-free transcript, which never touches the draft. */
+  async function send(spoken?: string) {
+    const text = (spoken ?? input).trim();
     if (text === "" || off || sending) return;
     if (textRouteFor({ program: true, crew: !isLead(scope), sendProtocol }, steerNow) === "api-send") {
       await sendThroughProtocol(text);
@@ -459,6 +534,40 @@ export function DurableComposer({
           disabled={locked || sending}
           rows={1}
         />
+        {micShown && hasDraft && (
+          // The second microphone, beside Send: a transcript lands at the caret and is never sent by voice.
+          <Button
+            type="button"
+            data-slot="composer-mic-draft"
+            variant="ghost"
+            size="icon"
+            className={cn(TOOLBAR_TAP_TARGET, "size-9 shrink-0 rounded-full text-muted-foreground", micInert && "opacity-50")}
+            disabled={sending || recorder.phase === "transcribing"}
+            aria-disabled={micInert ? true : undefined}
+            aria-pressed={recorder.busy}
+            aria-label={micAria}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={onMic}
+          >
+            {micIcon}
+          </Button>
+        )}
+        {micShown && !hasDraft ? (
+          <Button
+            type="button"
+            data-slot="composer-mic"
+            size="icon"
+            className={cn(TOOLBAR_TAP_TARGET, "size-9 shrink-0 rounded-full", micInert && "opacity-50")}
+            disabled={sending || recorder.phase === "transcribing"}
+            aria-disabled={micInert ? true : undefined}
+            aria-pressed={recorder.busy}
+            aria-label={micAria}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={onMic}
+          >
+            {sending ? <Icon name="busy" className="size-4 animate-spin" /> : justSent ? <Icon name="sent-ok" className="size-4" /> : micIcon}
+          </Button>
+        ) : (
         <Button
           type="button"
           data-slot="composer-primary"
@@ -471,7 +580,25 @@ export function DurableComposer({
         >
           {sending ? <Icon name="busy" className="size-4 animate-spin" /> : justSent ? <Icon name="sent-ok" className="size-4" /> : <Icon name="send" className="size-4" />}
         </Button>
+        )}
       </div>
+      )}
+      {/* The voice takeover over the composer, from the mic's tap until the transcript lands or the clip is thrown away. */}
+      {recorder.phase !== "idle" && (
+        <VoiceTakeover
+          phase={recorder.phase}
+          elapsed={recorder.elapsedLabel}
+          source={recorder.meter}
+          hand={hand}
+          padClassName={composing ? "pb-2" : "pb-[calc(env(safe-area-inset-bottom)_+_0.5rem)]"}
+          keyboardOpened={openedByKeyboard.current}
+          sends={handsFree && !hasDraft}
+          engine={recorder.engine}
+          failure={recorder.failure}
+          onSendToHost={recorder.canSendToHost ? recorder.sendToHost : null}
+          onStop={recorder.stopAndSend}
+          onDiscard={recorder.discard}
+        />
       )}
     </div>
   );
