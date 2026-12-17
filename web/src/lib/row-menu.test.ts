@@ -47,9 +47,9 @@ describe("rowMenu: a fact takes an entry away, and none adds one", () => {
     expect(rowMenu(base("list-pane", { can: { worktree: false } }))).not.toContain("branch_off");
   });
 
-  it("offers no pin and no mark for a durable agent's conversation", () => {
+  it("offers a pin but no mark for a durable agent's conversation (fork: it is a row of every list)", () => {
     const entries = rowMenu(base("list-pane", { conversation: true }));
-    expect(entries).not.toContain("pin");
+    expect(entries).toContain("pin");
     expect(entries).not.toContain("mark_seen");
     expect(entries).toContain("close");
   });
