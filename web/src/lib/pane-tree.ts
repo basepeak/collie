@@ -408,3 +408,60 @@ export function foldedAncestors(all: readonly AgentView[], pane: AgentView, fold
   }
   return out;
 }
+
+// ── THE WHOLE TREE AROUND AN OPEN PANE (fork, the header's tree sheet) ───────────────────────────────────────────
+
+/** The root above `pane` in the crew-wide tree: the pane itself when it has no parent among `all`. */
+function rootKeyOf(all: readonly AgentView[], pane: AgentView, parentOf: ParentKeyOf): string {
+  let key = paneRowKey(pane);
+  const seen = new Set<string>([key]);
+  for (let up = parentOf(pane); up !== null && !seen.has(up); ) {
+    seen.add(up);
+    key = up;
+    const row = all.find((p) => paneRowKey(p) === up);
+    up = row === undefined ? null : parentOf(row);
+  }
+  return key;
+}
+
+/**
+ * The tree `pane` belongs to, laid out from its root down over the whole answer (across spaces and machines, as the
+ * tree order nests), in `all`'s order among siblings. Rows under a key in `folded` are left out and counted on it.
+ */
+export function paneTreeEntries(all: readonly AgentView[], pane: AgentView, folded: ReadonlySet<string>): TreeEntry[] {
+  const parentOf = crewParentKeys(all);
+  const root = rootKeyOf(all, pane, parentOf);
+  const inTree = new Set<string>([root]);
+  // `all` may list a child before its parent, so walk until no row joins.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of all) {
+      const key = paneRowKey(p);
+      const up = parentOf(p);
+      if (!inTree.has(key) && up !== null && inTree.has(up)) {
+        inTree.add(key);
+        grew = true;
+      }
+    }
+  }
+  const rows = all.filter((p) => inTree.has(paneRowKey(p)));
+  return nestInPlace(rows, folded, true, (p) => (paneRowKey(p) === root ? null : parentOf(p)));
+}
+
+/**
+ * The folds the sheet opens with: every branch of the pane's tree but the ones on the way down to the pane and the
+ * pane's own, so the pane, its parent, its siblings and its children show and everything else is one folded row.
+ */
+export function paneTreeFolds(all: readonly AgentView[], pane: AgentView): Set<string> {
+  const parentOf = crewParentKeys(all);
+  const open = new Set<string>([paneRowKey(pane)]);
+  const seen = new Set<string>();
+  for (let up = parentOf(pane); up !== null && !seen.has(up); ) {
+    seen.add(up);
+    open.add(up);
+    const row = all.find((p) => paneRowKey(p) === up);
+    up = row === undefined ? null : parentOf(row);
+  }
+  const branches = new Set(all.map(parentOf).filter((k): k is string => k !== null));
+  return new Set([...branches].filter((k) => !open.has(k)));
+}

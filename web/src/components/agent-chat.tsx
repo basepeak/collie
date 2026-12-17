@@ -4437,8 +4437,8 @@ export function AgentChat({
           cache={agent?.cache}
           host={agent?.host}
         />
-        {treeHere !== null && (
-          <TreeNavSheet open={drawer === "tree"} onClose={closeDrawer} relatives={treeHere.relatives} onMove={moveInTree} />
+        {treeHere !== null && agent !== undefined && (
+          <TreeNavSheet open={drawer === "tree"} onClose={closeDrawer} all={treeHere.place} pane={agent} relatives={treeHere.relatives} onMove={moveInTree} />
         )}
         <PaneActionsSheet
           open={drawer === "paneMenu"}
