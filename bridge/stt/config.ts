@@ -84,6 +84,13 @@ export interface OpenAiSttSettings {
    * there is too little audio to detect from and the model answers in the wrong language entirely.
    */
   language?: string;
+  /**
+   * Fork: the languages the operator speaks, two or more, as ISO-639-1, when `language` names a list
+   * (`de,en`). Each clip is transcribed with auto-detect; a transcript in a language off the list, or one
+   * whose language the endpoint does not name, is transcribed again in the first one. Absent otherwise,
+   * and then `language` (one code) or auto-detect stands as before.
+   */
+  languages?: readonly string[];
 }
 
 /**
@@ -323,16 +330,22 @@ export function resolveSttSettings(
   // to stop the model guessing, and a value the endpoint would ignore leaves them with the exact
   // wrong-language transcripts they configured it to end — discovered only after they have spoken.
   if (language !== undefined) {
-    const code = canonicalLanguage(language);
-    if (code === null) {
+    // Fork: a comma list (`de,en`) names the languages the operator speaks; one code names one, as before.
+    const codes = language.split(",").map((part) => canonicalLanguage(part));
+    if (codes.some((code) => code === null) || codes.length === 0) {
       warn(
-        `speech-to-text is off: "${language}" is not an ISO-639-1 language code ` +
-          `(${STT_ENV_KEYS.language} / "language") — use two letters, e.g. en, de, tr, or leave it ` +
-          "unset for auto-detect",
+        `speech-to-text is off: "${language}" is not an ISO-639-1 language code or a list of them ` +
+          `(${STT_ENV_KEYS.language} / "language") — use two letters, e.g. en, de, tr, or de,en, or leave ` +
+          "it unset for auto-detect",
       );
       return null;
     }
-    settings.language = code;
+    const unique = [...new Set(codes.filter((code): code is string => code !== null))];
+    if (unique.length === 1) settings.language = unique[0];
+    else {
+      settings.language = unique.join(",");
+      settings.languages = unique;
+    }
   }
   return settings;
 }
