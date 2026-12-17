@@ -1,4 +1,5 @@
 import { createBrowserRouter, replace, type RouteObject } from "react-router";
+import { applyLaunch } from "@/lib/launch-pane";
 
 import { basePath } from "@/lib/base-path";
 import { lazyScreen } from "@/lib/lazy-route";
@@ -243,6 +244,9 @@ export const routes: RouteObject[] = [
 
 // Created once at module scope so the idle-lock in App can unmount/remount RouterProvider without
 // losing the current location (the router instance retains it; loaders re-run fresh on remount).
+// A cold start opens the session this device named for launch (fork, lib/launch-pane.ts), before the router reads the address.
+applyLaunch(basePath());
+
 export const router = createBrowserRouter(routes, {
   // The mount the bridge served this document under (ADR 0052): `/` at the root, `/collie/` behind
   // a proxy that gives Collie a path. Every route path above stays root-relative; the router puts
