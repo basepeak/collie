@@ -195,26 +195,81 @@ export function standsAlone(item: ChatItem): boolean {
  * not count the agent. Each stands alone and splits the run around it: the steps before it fold
  * as one group (or stand as single cards, by `minRun`), then the card, then the steps after it.
  */
-export function groupRuns(items: ChatItem[], minRun = 3): ChatItem[][] {
+export function groupRuns(items: ChatItem[], minRun = 3, foldActivity = false): ChatItem[][] {
   const out: ChatItem[][] = [];
   let run: ChatItem[] = [];
+  // Fork: a durable conversation's status lines and posted code blocks, folded apart from tool runs (`isActivity`).
+  let activity: ChatItem[] = [];
   const flush = () => {
     if (run.length >= minRun) out.push(run);
     else for (const i of run) out.push([i]);
     run = [];
+    if (activity.length >= 2) out.push(activity);
+    else for (const i of activity) out.push([i]);
+    activity = [];
   };
   for (const item of items) {
-    if (standsAlone(item)) {
+    if (foldActivity && isActivity(item)) {
+      if (run.length > 0) flush();
+      activity.push(item);
+    } else if (standsAlone(item)) {
       flush();
       out.push([item]);
-    } else if (item.kind === "tool" || (item.kind === "thinking" && !isProgressLine(item))) run.push(item);
-    else {
+    } else if (item.kind === "tool" || (item.kind === "thinking" && !isProgressLine(item))) {
+      if (activity.length > 0) flush();
+      run.push(item);
+    } else {
       flush();
       out.push([item]);
     }
   }
   flush();
   return out;
+}
+
+const ONE_CODE_BLOCK = /^```[^\n`]*\n[\s\S]*\n```\s*$/;
+/** The head a routine's posted text carries, `<id> <n>/<m> #<fingerprint>` (the assistant's src/routines/upstream.ts). */
+const ROUTINE_TEXT_HEAD = /^```[^\n`]*\n[A-Za-z0-9._-]+ \d+\/\d+ #[0-9a-f]{6,}\n/;
+
+/**
+ * Fork: a line of a durable conversation that reports rather than speaks: a finished notice ("armed: …", "Routine …:
+ * …") or a reply that is one code block and nothing else (a routine's text posted beside its card). Runs of two or
+ * more fold into one "N updates" row in the assistant's Inbox; a tap opens them.
+ */
+export function isActivity(item: ChatItem): boolean {
+  if (item.kind === "notice") return item.partial !== true;
+  if (item.kind !== "reply" || item.partial === true) return false;
+  // Only a routine's posted text: a code block the person asked for is an answer and never folds out of sight.
+  return ONE_CODE_BLOCK.test(item.text) && ROUTINE_TEXT_HEAD.test(item.text) && (item.text.match(/^```/gm)?.length ?? 0) === 2;
+}
+
+/** All of a group are activity lines (`isActivity`), so it draws as {@link ActivityGroup}. */
+export function isActivityGroup(group: readonly ChatItem[]): boolean {
+  return group.length > 1 && group.every(isActivity);
+}
+
+/** Fork: a folded run of activity lines: one row naming how many and the newest, a tap opens them in place. */
+export function ActivityGroup({ items, pinned }: { items: ChatItem[]; pinned?: { has(id: string): boolean } }) {
+  useLocale();
+  // A group holding a pinned line opens, so the pin's "Show in Chat" lands on it.
+  const [open, setOpen] = useState(() => items.some((i) => pinned?.has(i.id) === true));
+  const last = items.toReversed().find((i) => i.kind === "notice");
+  const latest = last !== undefined && last.kind === "notice" ? last.text : "";
+  return (
+    <div data-slot="activity-group" className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        className={cn(FOLD_ROW, "justify-start rounded-md border border-transparent")}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name="disclosure" className={cn("size-3.5 shrink-0", open && "rotate-90")} />
+        <span className="shrink-0 tabular-nums">{tn("chat.activity.updates", items.length)}</span>
+        {latest !== "" && <span className="min-w-0 truncate font-normal opacity-80">· {latest}</span>}
+      </button>
+      {open && items.map((i) => <ItemView key={i.id} item={i} />)}
+    </div>
+  );
 }
 
 /** A live run shows only its newest steps; the rest wait behind one tap. */

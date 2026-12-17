@@ -10,7 +10,9 @@ import {
   ItemView,
   ToolCard,
   ToolGroup,
+  ActivityGroup,
   groupRuns,
+  isActivity,
   harnessLabel,
   shortPath,
   stepLine,
@@ -47,6 +49,27 @@ describe("groupRuns", () => {
 
   it("gathers three or more consecutive steps into one run", () => {
     expect(groupRuns([t("a"), t("b"), t("c")]).map((g) => g.length)).toEqual([3]);
+  });
+
+  it("folds a durable conversation's status lines and lone code blocks apart from steps, only when asked (fork)", () => {
+    const note = (id: string): ChatItem => ({ id, kind: "notice", text: `armed: ${id}` });
+    const code = (id: string): ChatItem => ({ id, kind: "reply", text: "```text\nnotes-digest 1/1 #47bee989\nprompt\n```" });
+    const items = [said("q"), note("n1"), code("c1"), note("n2"), t("a"), t("b"), t("c"), note("n3"), said("r")];
+    expect(groupRuns(items, 3, true).map((g) => g.map((i) => i.id))).toEqual([["q"], ["n1", "c1", "n2"], ["a", "b", "c"], ["n3"], ["r"]]);
+    expect(groupRuns(items).map((g) => g.length)).toEqual([1, 1, 1, 1, 3, 1, 1]);
+    expect(isActivity({ id: "x", kind: "reply", text: "Here:\n```text\nx\n```" })).toBe(false);
+    expect(isActivity({ id: "y", kind: "reply", text: "```a\nx\n```\n```b\ny\n```" })).toBe(false);
+    // A code block the person asked for is an answer, not a routine's posted text.
+    expect(isActivity({ id: "z", kind: "reply", text: "```cron\n15 22 * * *\n```" })).toBe(false);
+  });
+
+  it("draws a folded activity run as one row that opens in place (fork)", async () => {
+    render(<ActivityGroup items={[{ id: "n1", kind: "notice", text: "armed: promise-scan" }, { id: "n2", kind: "notice", text: "armed: notes-digest" }]} />);
+    const row = screen.getByRole("button", { name: /2 updates/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(row).toHaveTextContent("armed: notes-digest");
+    await userEvent.click(row);
+    expect(screen.getByText("armed: promise-scan")).toBeInTheDocument();
   });
 
   it("leaves a shorter run as single blocks", () => {

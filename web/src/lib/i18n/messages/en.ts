@@ -1129,6 +1129,8 @@ export const en = {
   "chat.run.searches.other": "{count} searches",
   "chat.run.agents.one": "{count} agent",
   "chat.run.agents.other": "{count} agents",
+  "chat.activity.updates.one": "{count} update",
+  "chat.activity.updates.other": "{count} updates",
   "chat.run.others.one": "{count} other step",
   "chat.run.others.other": "{count} other steps",
   "chat.run.earlier.one": "{count} earlier step · {summary}",
@@ -4646,7 +4648,7 @@ export type Messages = typeof en;
  * already carries, so the list cannot outlive its translations. Never a way to skip translating a
  * key for good: a key stays here only between a feature and its translation pass.
  */
-export const PENDING_TRANSLATION = ["paneToggle.toAssistant", "paneToggle.back", "shortcuts.action.pane_toggle"] as const satisfies readonly MessageKey[];
+export const PENDING_TRANSLATION = ["chat.activity.updates.one", "chat.activity.updates.other", "paneToggle.toAssistant", "paneToggle.back", "shortcuts.action.pane_toggle"] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
 export type PendingKey = (typeof PENDING_TRANSLATION)[number];
