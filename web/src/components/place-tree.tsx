@@ -4,12 +4,12 @@ import { StartedByLine, TreeRow } from "@/components/ui/tree-row";
 import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
 import { useTabNameFirst } from "@/lib/tab-name-first";
-import { nestInPlace, startedByOf } from "@/lib/pane-tree";
+import { nestInPlace, paneRole, startedByOf, type TreeEntry } from "@/lib/pane-tree";
 import { foldBranch, unfoldBranches, useTreeFolds } from "@/lib/tree-fold";
 import type { AgentView } from "@/lib/types";
 
 /**
- * What a row in a nesting list draws on its own line 1: what a fold hides. `nested` is true for a row drawn under
+ * What a row in a nesting list draws on its own line 1: the role its starter gave it (`role`, fork) and what a fold hides. `nested` is true for a row drawn under
  * its parent: it moves with its parent, so the list gives it no order key (lib/pane-tree.ts `treeMoveIds`).
  */
 export interface TreeMarks {
@@ -18,6 +18,8 @@ export interface TreeMarks {
   readonly nested: boolean;
   /** The pane id of the row this one is drawn under, for a nested row (ADR 0205's drop onto a row); absent for a root. */
   readonly under?: string | undefined;
+  /** The role word its starter gave the row (`paneRole`), drawn as a pill beside the name; absent with none. */
+  readonly role?: string | undefined;
 }
 
 const NO_FOLDS: ReadonlySet<string> = new Set();
@@ -72,7 +74,8 @@ export function PlaceTreeRows({
         const nested = entry.guides.length > 0;
         const inTree = nested || entry.branch || outside !== undefined;
         if (!inTree) return <Fragment key={key}>{render(pane, undefined)}</Fragment>;
-        const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested, under: nested ? pane.relation?.parent.paneId : undefined };
+        const role = paneRole(pane);
+        const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested, under: nested ? pane.relation?.parent.paneId : undefined, role: role ?? undefined };
         const block = `${list}:${String(index)}`;
         if (!nested) root = block;
         const own = nested ? (ownBlock?.(pane) === true ? block : undefined) : root;
@@ -96,6 +99,47 @@ export function PlaceTreeRows({
           </Fragment>
         );
       })}
+    </>
+  );
+}
+
+/**
+ * ONE ROW OF A NESTING LIST: the list's own row, in a {@link TreeRow} only when it sits in a tree, and the "Started
+ * by" line under it when its parent stands outside the list (`outside`). The tree order (fork) draws its rows through
+ * this; it nests across spaces and machines, so it offers no drag and no hand placement, and its rows carry no block.
+ */
+export function TreeEntryRow({
+  entry,
+  outside,
+  render,
+  onOpenParent,
+}: {
+  entry: TreeEntry;
+  outside?: AgentView | undefined;
+  render: (pane: AgentView, marks: TreeMarks | undefined) => ReactNode;
+  onOpenParent?: ((parent: AgentView) => void) | undefined;
+}) {
+  const { pane } = entry;
+  const key = paneRowKey(pane);
+  const nested = entry.guides.length > 0;
+  const inTree = nested || entry.branch || outside !== undefined;
+  if (!inTree) return <>{render(pane, undefined)}</>;
+  const role = paneRole(pane);
+  const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested, role: role ?? undefined };
+  return (
+    <>
+      <TreeRow
+        guides={entry.guides}
+        branch={entry.branch}
+        folded={entry.folded}
+        name={paneName(pane)}
+        onToggle={() => (entry.folded ? unfoldBranches(entry.opens ?? [key]) : foldBranch(key))}
+      >
+        {render(pane, marks)}
+      </TreeRow>
+      {outside !== undefined && onOpenParent !== undefined && (
+        <StartedByLine name={paneName(outside)} onOpen={() => onOpenParent(outside)} />
+      )}
     </>
   );
 }
