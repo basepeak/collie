@@ -527,7 +527,8 @@ async function staleHome(scope: Scope, viewAll: boolean): Promise<HomeData> {
 }
 
 export async function rootLoader({ request }: { request?: Request } = {}): Promise<HomeData> {
-  const scope = listScope(scopeFromRequest(request), request?.url);
+  const requested = scopeFromRequest(request);
+  const scope = listScope(requested, request?.url);
   // The BREADTH, read off the same URL as the address and kept beside it rather than inside it. It
   // is a home-view concept only: no other loader reads it, and nothing downstream may put it in a
   // pane URL (lib/scope.ts ALL_PARAM).
@@ -576,7 +577,17 @@ export async function rootLoader({ request }: { request?: Request } = {}): Promi
     // Write-through: the same body, dated, in a store that outlives this page (lib/last-seen.ts).
     saveLastSnapshot(scope, snap, undefined, viewAll);
     rememberAuthError(scope, false);
-    return toHomeData(snap, scope, viewAll, false);
+    const home = toHomeData(snap, scope, viewAll, false);
+    // Fork: a cold open of a durable program's pane runs before any snapshot filed the session cards, so `listScope`
+    // could not yet tell the session is a program's and this read its one group. The cards are filed now: when the
+    // lists belong to the machine's default view, read that once more, so the lists never start in the program's group.
+    const settled = listScope(requested, request?.url);
+    if (scopeKey(settled) === scopeKey(scope)) return home;
+    const wide = await fetchSnapshot(settled, request?.signal, viewAll);
+    lastSnapshot.set(snapshotKey(settled, viewAll), wide);
+    lastSnapshotAt.set(snapshotKey(settled, viewAll), Date.now());
+    saveLastSnapshot(settled, wide, undefined, viewAll);
+    return toHomeData(wide, settled, viewAll, false);
   } catch (e) {
     if (isAbortError(e)) throw e; // superseded revalidation — let React Router drop it
     rememberAuthError(scope, isAuthError(e));
