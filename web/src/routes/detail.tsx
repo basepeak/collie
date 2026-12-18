@@ -22,6 +22,7 @@ import { setStatus } from "@/lib/status";
 import { rememberTabPane } from "@/lib/tab-pane-memory";
 import { rememberRecentPane } from "@/lib/recent-panes";
 import { useMuxCapability } from "@/lib/mux-capability";
+import { paneHome, strayPaneScope } from "@/lib/program-pane-scope";
 import type { AgentView } from "@/lib/types";
 import { useRootData } from "@/lib/route-data";
 
@@ -97,6 +98,29 @@ export function DetailRoute() {
     (fresh && fresh.paneId === paneId && !seen ? fresh : undefined) ??
     (root.error ? pane.savedPane : undefined);
   const gone = !agent;
+  // Fork: the home this pane goes up to. On a durable program's pane the lists read the machine's default view, and
+  // up lands there, never on the program's own group (lib/program-pane-scope.ts).
+  const home = paneHome(scope, root.scope);
+
+  // Fork: a pane the lists place in another session than the URL names (an agent opened under the assistant's
+  // group) is re-addressed there, sideways, instead of reading as a program pane or bouncing to the Dashboard.
+  const stray = useMemo(
+    () =>
+      strayPaneScope({
+        paneId,
+        scope,
+        listScope: root.scope,
+        panes: [...root.agents, ...root.shellPanes],
+        servers: root.servers,
+        sessions: root.sessions,
+      }),
+    [paneId, scope, root.scope, root.agents, root.shellPanes, root.servers, root.sessions],
+  );
+  useEffect(() => {
+    if (stray === null) return;
+    // A replace that keeps the way up (`side` carries `from` over), so Back still lands where the row was tapped.
+    nav.side(panePath(paneId, stray));
+  }, [stray, paneId, nav]);
 
   // This pane is now its tab's pane on this device: the tab strip opens a tab on the pane it was last
   // open on (lib/tab-pane-memory.ts). Written when the pane is SHOWN, so a pane opened by a push, a
@@ -133,7 +157,7 @@ export function DetailRoute() {
   const zoomed = useMatch("/pane/:paneId/zoom") !== null;
   const exited = useRef<string | null>(null);
   useEffect(() => {
-    if (gone && root.bridge === "connected" && !root.error && exited.current !== paneId) {
+    if (gone && stray === null && root.bridge === "connected" && !root.error && exited.current !== paneId) {
       if (zoomed) {
         nav.up(panePath(paneId, scope));
         return;
@@ -144,19 +168,21 @@ export function DetailRoute() {
       // noticed. The status (and the orbit round it turns) is what stops the eviction that follows
       // being the first thing they see.
       setStatus("Pane closed", "info");
-      nav.up(homePath(scope));
+      nav.up(home);
     }
-  }, [gone, root.bridge, root.error, nav, scope, paneId, zoomed]);
+  }, [gone, stray, root.bridge, root.error, nav, scope, home, paneId, zoomed]);
 
   // Up one level: to the space or the dashboard the pane was opened from (ADR 0067). A pane with no screen
   // is a durable program's conversation, and its way up is the machine's home, which is the conversation
   // list there (M53 spec 12): a NAMED parent, so a pane reached from a space page or a link lands on the list.
+  // Fork: a program pane whose lists read the machine's default view goes up as any pane does, back to the home it
+  // came from (whichever group, widened or not), else onto that default list: the assistant never moves the group.
   const gridless = !useMuxCapability("paneGrid", scope).capable;
   const dismissSubagent = useRef<(() => boolean) | null>(null);
   const up = () => {
     if (dismissSubagent.current?.() === true) return;
-    if (gridless) nav.upTo(homePath(scope));
-    else nav.up(homePath(scope));
+    if (gridless && home === homePath(scope)) nav.upTo(home);
+    else nav.up(home);
   };
   // The back arrow glides the header's dot, tile and name back down into the row this pane was
   // opened from (lib/glide.ts, the `pane` pair, rule 1), when the arrow lands where such a row can
@@ -165,7 +191,7 @@ export function DetailRoute() {
   // engine crossfades. The landing is the same resolution `nav.up` runs (`upTarget`).
   const backArrow = () => {
     if (dismissSubagent.current?.() === true) return;
-    const lands = gridless ? "/" : upTarget(location.pathname, readFrom(location.state), homePath(scope), canStepBack());
+    const lands = gridless && home === homePath(scope) ? "/" : upTarget(location.pathname, readFrom(location.state), home, canStepBack());
     const rowsThere = GLIDE_PAIRS.pane.origin(lands) && (lands !== "/" || dashView !== "changes");
     if (rowsThere) glideBack("pane", panePath(paneId, scope), up);
     else up();
