@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { basename } from "node:path";
 
 import {
+  audioExtFromBytes,
   docExtFromBytes,
   extFromName,
   filesToPrune,
@@ -350,5 +351,61 @@ describe("Office documents", () => {
   test("a directory that runs short reads as nothing", () => {
     expect(zipEntryNames(new Uint8Array(10), 1)).toBeNull();
     expect(officeExt(new TextEncoder().encode("not a zip"), ["[Content_Types].xml", "word/document.xml"])).toBeNull();
+  });
+});
+
+describe("audio (voice notes)", () => {
+  /** The first page of an Ogg stream whose first packet is `packet`: 27 header bytes, one segment. */
+  const oggPage = (packet: number[]) =>
+    Uint8Array.from([...new TextEncoder().encode("OggS"), 0, 2, ...new Array(20).fill(0), 1, packet.length, ...packet]);
+  const OPUS = oggPage([...new TextEncoder().encode("OpusHead"), 1, 1, 0x38, 0x01]);
+  const VORBIS = oggPage([0x01, ...new TextEncoder().encode("vorbis"), 0, 0, 0, 0]);
+  const THEORA = oggPage([0x80, ...new TextEncoder().encode("theora")]);
+  const ID3 = new TextEncoder().encode("ID3\u0004\u0000\u0000\u0000\u0000\u0000\u0000");
+  const MP3_FRAME = Uint8Array.of(0xff, 0xfb, 0x90, 0x64, 0, 0);
+  const ftyp = (brand: string) => Uint8Array.from([0, 0, 0, 0x20, ...new TextEncoder().encode(`ftyp${brand}`), 0, 0, 0, 0]);
+  const WAV = new TextEncoder().encode("RIFF\u0024\u0000\u0000\u0000WAVEfmt ");
+
+  test("a WhatsApp voice note (Opus in Ogg) is taken by its bytes, as .opus or .ogg by its name", () => {
+    expect(uploadExt("PTT-20261221-WA0001.opus", OPUS)).toBe("opus");
+    expect(uploadExt("voice.ogg", OPUS)).toBe("ogg");
+    expect(uploadExt("voice", OPUS)).toBe("ogg");
+    expect(uploadExt("voice.txt", OPUS)).toBe("ogg");
+  });
+
+  test("Ogg Vorbis is .ogg; an Ogg with any other first packet is refused", () => {
+    expect(uploadExt("song.opus", VORBIS)).toBe("ogg");
+    expect(audioExtFromBytes(THEORA, "clip.ogg")).toBeNull();
+    expect(uploadExt("clip.ogg", THEORA)).toBeNull();
+    expect(audioExtFromBytes(new TextEncoder().encode("OggS"))).toBeNull();
+  });
+
+  test("MP3 by its ID3 tag or a bare layer III frame", () => {
+    expect(uploadExt("memo.mp3", ID3)).toBe("mp3");
+    expect(uploadExt("memo", MP3_FRAME)).toBe("mp3");
+    // ADTS AAC (layer 00) and a reserved version are not MP3.
+    expect(audioExtFromBytes(Uint8Array.of(0xff, 0xf1, 0x50, 0x80))).toBeNull();
+    expect(audioExtFromBytes(Uint8Array.of(0xff, 0xeb, 0x90, 0x64))).toBeNull();
+  });
+
+  test("a JPEG stays an image, never an MP3", () => {
+    expect(uploadExt("photo.mp3", Uint8Array.of(0xff, 0xd8, 0xff, 0xe0))).toBe("jpg");
+  });
+
+  test("M4A by its audio brand, or a general MP4 brand under a .m4a name only", () => {
+    expect(uploadExt("memo.m4a", ftyp("M4A "))).toBe("m4a");
+    expect(uploadExt("memo", ftyp("M4A "))).toBe("m4a");
+    expect(uploadExt("memo.m4a", ftyp("isom"))).toBe("m4a");
+    expect(uploadExt("clip.mp4", ftyp("isom"))).toBeNull();
+  });
+
+  test("WAV by RIFF…WAVE; a WebP stays an image", () => {
+    expect(uploadExt("rec.wav", WAV)).toBe("wav");
+    expect(uploadExt("x.wav", new TextEncoder().encode("RIFF\u0000\u0000\u0000\u0000WEBP"))).toBe("webp");
+  });
+
+  test("a name alone is not audio", () => {
+    expect(uploadExt("fake.ogg", new TextEncoder().encode("hello"))).toBeNull();
+    expect(uploadExt("fake.mp3", Uint8Array.of(0x68, 0x69, 0x00))).toBeNull();
   });
 });

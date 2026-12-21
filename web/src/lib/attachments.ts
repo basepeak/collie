@@ -37,7 +37,10 @@ export function uploadLimits(published: UploadCapability | null): UploadCapabili
  */
 export function acceptAttribute(limits: UploadCapability): string {
   const exts = acceptedExts(limits).map((ext) => `.${ext}`);
-  return ["image/*", ...exts].join(",");
+  // `audio/*` for the same reason as `image/*`: a phone lists a voice note by its type, and a
+  // WhatsApp `.opus` is often reported as `audio/ogg` with no extension the list would match.
+  const audio = (limits.audioTypes ?? []).length > 0 ? ["audio/*"] : [];
+  return ["image/*", ...audio, ...exts].join(",");
 }
 
 /**
@@ -58,12 +61,12 @@ export const PHOTO_ACCEPT = "image/*";
  * the button opens the camera roll directly and the operator never sees a choice with one option.
  */
 export function offersFiles(limits: UploadCapability): boolean {
-  return limits.textTypes.length > 0 || (limits.docTypes ?? []).length > 0;
+  return limits.textTypes.length > 0 || (limits.docTypes ?? []).length > 0 || (limits.audioTypes ?? []).length > 0;
 }
 
-/** Every extension the host takes: images, documents (`pdf` and the Office formats) and text. */
+/** Every extension the host takes: images, documents (`pdf` and the Office formats), audio and text. */
 export function acceptedExts(limits: UploadCapability): string[] {
-  return [...limits.imageTypes, ...(limits.docTypes ?? []), ...limits.textTypes];
+  return [...limits.imageTypes, ...(limits.docTypes ?? []), ...(limits.audioTypes ?? []), ...limits.textTypes];
 }
 
 /**
@@ -80,6 +83,8 @@ export function rejectAttachment(
 ): "tooLarge" | "badType" | null {
   if (file.size > limits.maxBytes) return "tooLarge";
   if (file.type.startsWith("image/")) return null;
+  // A voice note the browser calls audio goes up whatever its name; the bridge reads its signature.
+  if (file.type.startsWith("audio/") && (limits.audioTypes ?? []).length > 0) return null;
   const ext = extensionOf(file.name);
   if (ext !== null && acceptedExts(limits).includes(ext)) return null;
   return "badType";

@@ -38,6 +38,12 @@ const FILE_TYPES = new Map<string, string>([
   ["odt", "application/vnd.oasis.opendocument.text"],
   ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
   ["odp", "application/vnd.oasis.opendocument.presentation"],
+  // Audio: the bare type, never `audio/ogg; codecs=opus`, since a program reads `type/subtype` only (WIRE.md 7.18).
+  ["ogg", "audio/ogg"],
+  ["opus", "audio/ogg"],
+  ["mp3", "audio/mpeg"],
+  ["m4a", "audio/mp4"],
+  ["wav", "audio/wav"],
 ]);
 
 /** One file the phone named: its upload id, and the name its device gave it (display only). */
@@ -65,7 +71,7 @@ export function readAttachmentRefs(value: JsonValue | undefined): AttachmentRef[
   return out;
 }
 
-/** The type of a file that is not an image (a PDF, an Office document, a text file), from the extension the bridge gave it at upload. */
+/** The type of a file that is not an image (a PDF, an Office document, audio, a text file), from the extension the bridge gave it at upload. */
 function fileType(id: string): string {
   const ext = extname(id).slice(1).toLowerCase();
   return FILE_TYPES.get(ext) ?? "text/plain";

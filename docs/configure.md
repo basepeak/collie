@@ -1176,7 +1176,7 @@ that did not go.
 | `COLLIE_MAX_UPLOAD_MB` | `10` | Largest file accepted, in whole megabytes. Out of range or not a whole number falls back to the default and logs a warning. |
 | `COLLIE_UPLOAD_EXTRA_TYPES` | *(empty)* | Extra text types to accept, beyond the list below. Comma-separated bare extensions; a leading dot is forgiven and anything that is not letters and digits is dropped with a warning. |
 
-Four kinds of file are accepted, and they are checked differently.
+Five kinds of file are accepted, and they are checked differently.
 
 **Images** are identified by their signature bytes, never by their name or their declared type:
 `png`, `jpg`, `gif` and `webp`. SVG is refused on purpose, because it is script-bearing markup
@@ -1196,13 +1196,21 @@ saved type, whatever the file is called. Any other ZIP is refused, a renamed `.z
 bridge reads at most the last 64 KB of the file plus a 1 MB table of contents, so a zip bomb is
 never expanded.
 
+**Audio**, such as a voice note, is identified by its signature bytes as well: an Ogg file whose first
+packet is Opus or Vorbis (`ogg`, or `opus` when the file is called that; a WhatsApp voice note is
+Opus in Ogg, `audio/ogg; codecs=opus`), an MP3 with an ID3 tag or a bare MPEG layer III frame, an MP4
+with the `M4A ` or `M4B ` brand, or any MP4 called `.m4a`, and a RIFF `WAVE` file. Ogg video and any
+other codec in an Ogg are refused. The phone offers `audio/*` in the file picker, so a saved voice
+note can be picked. A durable agent gets the file by its path with the plain type (`audio/ogg`,
+`audio/mpeg`, `audio/mp4`, `audio/wav`). Collie does not transcribe it; the agent does, if it can.
+
 **Text** is identified by its extension, with the bytes as a veto: a file whose first 4 KB contain a
 NUL or a stray control byte is refused whatever it is called. The shipped list is `md`, `markdown`,
 `txt`, `json`, `jsonl`, `yaml`, `yml`, `toml`, `csv`, `tsv`, `log`, `xml`, `html`, `htm`, `css`,
 `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `py`, `go`, `rs`, `sh`, `bash`, `sql`, `diff` and `patch`.
 
-> **Note.** `COLLIE_UPLOAD_EXTRA_TYPES` adds text types only. An image, a PDF or an Office document
-> needs its bytes checked, so there is no binary format you can add this way.
+> **Note.** `COLLIE_UPLOAD_EXTRA_TYPES` adds text types only. An image, a PDF, an Office document or
+> an audio file needs its bytes checked, so there is no binary format you can add this way.
 
 A file of any other type is refused on the phone before it uploads, with "Collie doesn't accept
 this type of file: archive.zip." and the file's name. A file the phone let through but the host

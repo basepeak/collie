@@ -285,3 +285,33 @@ describe("collapsible paste helpers", () => {
     expect(expandAttachmentInText("   ", chip)).toBe("line 1\nline 2");
   });
 });
+
+describe("voice notes (audioTypes)", () => {
+  const limits: UploadCapability = {
+    maxBytes: 10 * 1024 * 1024,
+    imageTypes: ["png"],
+    docTypes: ["pdf"],
+    audioTypes: ["ogg", "opus", "mp3", "m4a", "wav"],
+    textTypes: ["md", "txt", "json", "csv"],
+  };
+  const file = (name: string, type: string) => new File(["x"], name, { type });
+
+  it("offers audio/* and the audio extensions, so a phone lists a WhatsApp voice note", () => {
+    expect(acceptAttribute(limits)).toBe("image/*,audio/*,.png,.pdf,.ogg,.opus,.mp3,.m4a,.wav,.md,.txt,.json,.csv");
+  });
+
+  it("offers no audio/* on a bridge that publishes no audio types", () => {
+    expect(acceptAttribute({ ...limits, audioTypes: undefined })).not.toContain("audio/*");
+  });
+
+  it("takes a voice note by its extension or by the browser's audio type", () => {
+    expect(rejectAttachment(file("PTT-20261221-WA0001.opus", ""), limits)).toBeNull();
+    expect(rejectAttachment(file("voice.ogg", "audio/ogg; codecs=opus"), limits)).toBeNull();
+    expect(rejectAttachment(file("voice", "audio/ogg"), limits)).toBeNull();
+    expect(rejectAttachment(file("memo.m4a", "audio/mp4"), limits)).toBeNull();
+  });
+
+  it("refuses audio on a bridge that publishes no audio types", () => {
+    expect(rejectAttachment(file("voice.ogg", "audio/ogg"), { ...limits, audioTypes: undefined })).toBe("badType");
+  });
+});
