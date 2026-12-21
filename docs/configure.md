@@ -1213,7 +1213,8 @@ NUL or a stray control byte is refused whatever it is called. The shipped list i
 > an audio file needs its bytes checked, so there is no binary format you can add this way.
 
 A file of any other type is refused on the phone before it uploads, with "Collie doesn't accept
-this type of file: archive.zip." and the file's name. A file the phone let through but the host
+this type of file: archive.zip. It takes .png, .jpg, …" and the file's name, followed by the types
+this host takes (every image, document and audio type, then the first three text types). A file the phone let through but the host
 refuses shows "Collie can't send that kind of file:" and the type the phone gave it.
 
 Raising `COLLIE_MAX_UPLOAD_MB` raises two other numbers with it. The bridge reads a whole upload into

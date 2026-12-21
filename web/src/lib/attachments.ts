@@ -70,6 +70,18 @@ export function acceptedExts(limits: UploadCapability): string[] {
 }
 
 /**
+ * The types the host takes, for the sentence that refuses a file: every binary type, then the first
+ * few text types and an ellipsis, so the line names what WOULD go without growing to fifty entries.
+ * Extensions, not words, so it reads the same in every language. Pure.
+ */
+export function acceptedSummary(limits: UploadCapability, textShown = 3): string {
+  const binary = [...limits.imageTypes, ...(limits.docTypes ?? []), ...(limits.audioTypes ?? [])];
+  const text = limits.textTypes.slice(0, textShown);
+  const more = limits.textTypes.length > text.length ? ["…"] : [];
+  return [...[...binary, ...text].map((ext) => `.${ext}`), ...more].join(", ");
+}
+
+/**
  * Whether this file is worth sending — the same two questions the bridge asks, minus the byte sniff
  * it alone can do. `null` means send it; a string is the reason not to, keyed for `t()`.
  *

@@ -1,6 +1,7 @@
 import type { UploadCapability } from "@/lib/types";
 import {
   acceptAttribute,
+  acceptedSummary,
   attachmentKind,
   composeLine,
   expandAttachmentInText,
@@ -313,5 +314,10 @@ describe("voice notes (audioTypes)", () => {
 
   it("refuses audio on a bridge that publishes no audio types", () => {
     expect(rejectAttachment(file("voice.ogg", "audio/ogg"), { ...limits, audioTypes: undefined })).toBe("badType");
+  });
+
+  it("names what the host takes when it refuses a file", () => {
+    expect(acceptedSummary(limits)).toBe(".png, .pdf, .ogg, .opus, .mp3, .m4a, .wav, .md, .txt, .json, …");
+    expect(acceptedSummary({ maxBytes: 1, imageTypes: ["png"], textTypes: [] })).toBe(".png");
   });
 });
