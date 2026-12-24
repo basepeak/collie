@@ -119,7 +119,7 @@ export function docExtFromBytes(head: Uint8Array): string | null {
 export const AUDIO_EXTS: readonly string[] = ["ogg", "opus", "mp3", "m4a", "wav"];
 
 /** The MP4 brands an audio-only file declares (`M4A `, `M4B `); any other brand counts only under a `.m4a` name. */
-const M4A_BRANDS: readonly string[] = ["M4A ", "M4B "];
+const M4A_BRANDS: ReadonlySet<string> = new Set(["M4A ", "M4B "]);
 
 /**
  * The first packet of an Ogg stream, after the first page's header (27 bytes) and its segment
@@ -160,7 +160,7 @@ export function audioExtFromBytes(head: Uint8Array, name = ""): string | null {
   if (matchesAt(head, 4, [0x66, 0x74, 0x79, 0x70])) {
     // "ftyp": an MP4 file. Audio by its brand, or by its name when the brand is a general one.
     const brand = String.fromCharCode(...head.subarray(8, 12));
-    return M4A_BRANDS.includes(brand) || claimed === "m4a" ? "m4a" : null;
+    return M4A_BRANDS.has(brand) || claimed === "m4a" ? "m4a" : null;
   }
   if (matchesAt(head, 0, [0x52, 0x49, 0x46, 0x46]) && matchesAt(head, 8, [0x57, 0x41, 0x56, 0x45])) return "wav"; // RIFF…WAVE
   return null;

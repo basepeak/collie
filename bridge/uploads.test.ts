@@ -357,7 +357,7 @@ describe("Office documents", () => {
 describe("audio (voice notes)", () => {
   /** The first page of an Ogg stream whose first packet is `packet`: 27 header bytes, one segment. */
   const oggPage = (packet: number[]) =>
-    Uint8Array.from([...new TextEncoder().encode("OggS"), 0, 2, ...new Array(20).fill(0), 1, packet.length, ...packet]);
+    Uint8Array.from([...new TextEncoder().encode("OggS"), 0, 2, ...Array.from({ length: 20 }, () => 0), 1, packet.length, ...packet]);
   const OPUS = oggPage([...new TextEncoder().encode("OpusHead"), 1, 1, 0x38, 0x01]);
   const VORBIS = oggPage([0x01, ...new TextEncoder().encode("vorbis"), 0, 0, 0, 0]);
   const THEORA = oggPage([0x80, ...new TextEncoder().encode("theora")]);
