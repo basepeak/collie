@@ -17,7 +17,10 @@
 
 import { createHash } from "node:crypto";
 
+import type { DurableMessageEvent } from "../mux/durable/protocol.ts";
 import type { WalkyOrigin } from "../types.ts";
+import { readWalkyRequest } from "./parse.ts";
+import type { SendInput } from "./service.ts";
 import type { SendResult } from "./deliver.ts";
 
 /** How often a held program send is tried again while delivery polls it. */
@@ -143,4 +146,31 @@ export function programMessageId(session: string, paneId: string, requestId: str
   let id = "wt_";
   for (let i = 0; i < 12; i += 1) id += ALPHABET[digest[i]! % ALPHABET.length];
   return id;
+}
+
+/** What a durable agent's `message` event sends as: the walky send input, or why it was not read. */
+export type ProgramSendRead = { readonly ok: true; readonly input: SendInput } | { readonly ok: false; readonly reason: string };
+
+/**
+ * The walky send a durable agent's `message` event makes (WIRE.md 7.17). The event is written as the socket line a
+ * terminal pane's `collie walky send` writes and read back through the socket's own reader, so it meets every check
+ * that send meets. Only the fields the event names are carried, the outside flag among them, so `outside: true`
+ * crosses the space border exactly as `--outside` does.
+ */
+export function programSendInput(id: string, event: DurableMessageEvent): ProgramSendRead {
+  const line = JSON.stringify({
+    v: 1,
+    op: "send",
+    id,
+    to: event.to ?? null,
+    body: event.body,
+    replyTo: event.replyTo ?? null,
+    subject: event.subject ?? null,
+    outside: event.outside === true,
+  });
+  const read = readWalkyRequest(line, line.length);
+  if (!read.ok) return { ok: false, reason: read.reason };
+  const request = read.request;
+  if (request.op !== "send") return { ok: false, reason: "not a send" };
+  return { ok: true, input: { id: request.id, to: request.to, body: request.body, replyTo: request.replyTo, subject: request.subject, outside: request.outside } };
 }

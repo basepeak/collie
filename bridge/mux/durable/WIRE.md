@@ -551,7 +551,7 @@ type SessionEvent =
   /** The history sent so far is complete. What follows is live. */
   | { type: "synced" }
   /** A WalkyTalky message the program sends from this pane (fork, section 7.17). */
-  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string };
+  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string; outside?: boolean };
 // An event `type` a reader does not know is ignored (section 2, point 8).
 
 interface EventsReply {
@@ -1271,11 +1271,17 @@ It changes nothing for a reader that does not know it: an unknown event type is 
 - **Out.** A program sends a walky message from a pane by appending a `message` event to that pane:
   `requestId` (the id rule), `body` (1 to 4,000 characters after cleaning), `to` (an address as
   `collie walky who` prints it) or `replyTo` (the id of a message the pane received), and an optional
-  `subject` (4 to 6 words). The bridge sends it as that pane's agent, through the checks a
+  `subject` (4 to 6 words), and an optional `outside` flag. The bridge sends it as that pane's agent, through the checks a
   `collie walky send` from a terminal pane meets: the address, the space border, the rate caps, and a
   session with WalkyTalky turned off. The bridge derives the message id from the session, the pane and
   `requestId`, so a replayed event sends one message. The program gets no receipt on the wire; a reply comes
   in as a walky message.
+- **Across the space.** A pane's space border holds a durable agent as it holds a terminal pane: a message to a
+  pane of another space is refused `outside your space`. `outside: true` lets it across, as
+  `collie walky send --outside` does: the receipt says `via: outside` and the receiver's header line carries
+  the word `outside` after the sender. To a pane of the sender's own space the flag changes nothing (`via: in`,
+  no word). `outside` is a JSON boolean or absent; any other value drops the event as malformed. A bridge that
+  does not know the field ignores it, so the message is refused there as before.
 - A reset reply (section 7.2) need not carry `message` events again: a message the bridge missed while it
   did not read the pane is not sent.
 

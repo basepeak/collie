@@ -23,6 +23,18 @@ describe("a message event", () => {
     ]);
   });
 
+  test("carries `outside: true`, and leaves the flag out when it is false", async () => {
+    const { pane, dial } = open();
+    pane.event({ type: "message", requestId: "msg-0003", to: "tk/w2:p1", body: "please run the tests", outside: true });
+    pane.event({ type: "message", requestId: "msg-0004", to: "tk/w2:p1", body: "and again", outside: false });
+    const events = (await api.events(dial, "p", 0)).body.events.filter((e: { type: string }) => e.type === "message");
+    expect(events).toEqual([
+      { type: "message", requestId: "msg-0003", to: "tk/w2:p1", body: "please run the tests", outside: true },
+      { type: "message", requestId: "msg-0004", to: "tk/w2:p1", body: "and again" },
+    ]);
+    expect(() => pane.event({ type: "message", requestId: "msg-0005", to: "x/y", body: "hi", outside: "yes" as unknown as boolean })).toThrow(TypeError);
+  });
+
   test("is refused, not cut: an empty or long body, no address and no reply, a bad request id", () => {
     const { pane } = open();
     expect(() => pane.event({ type: "message", requestId: "msg-0001", to: "x/y", body: "  " })).toThrow(TypeError);

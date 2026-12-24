@@ -175,6 +175,14 @@ is a `TypeError`, never cut.
 pane.event({ type: "message", requestId: "msg-0001", to: "tk/w2:p1#ab12", body: "Done." });
 ```
 
+A message to a pane in another space is refused `outside your space`, as from any agent. Add
+`outside: true` to let it across, as `collie walky send --outside` does; the receiver sees the
+word `outside` in the header.
+
+```ts
+pane.event({ type: "message", requestId: "msg-0002", to: "tclaw-02/w19:p1", body: "Go.", outside: true });
+```
+
 A send can carry photos and files, in this fork only, to a program that declares
 `caps.attachments` (on by default). `onSend` gets them as `attachments`: each with `name`, `mime`,
 `size` and `path` (the file on the machine that runs Collie for this agent), and `data` with the
@@ -449,7 +457,7 @@ The package has its own version, apart from Collie's, and names the wire version
 
 | | today | what it means |
 | --- | --- | --- |
-| `SDK_VERSION` | 0.5.0 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
+| `SDK_VERSION` | 0.6.0 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
 | `WIRE_VERSION` | 1 | The durable wire version the package speaks |
 
 Collie speaks one wire version and accepts the one before it for one minor release after a new one
