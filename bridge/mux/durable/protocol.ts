@@ -915,6 +915,11 @@ export interface DurableMessageEvent {
   readonly body: string;
   readonly subject?: string;
   readonly replyTo?: string;
+  /**
+   * The message may leave the pane's space, as `collie walky send --outside` says it: the border passes it as
+   * `outside` and the receiver's header carries the word. Absent or false keeps the message inside the space.
+   */
+  readonly outside?: boolean;
 }
 
 /** The longest raw `message` body the reader keeps; the walky reader caps the cleaned body at 4,000 characters. */
@@ -935,8 +940,12 @@ function readMessageEvent(value: JsonObject): DurableMessageEvent | null {
   const subject = messageField(value.subject);
   const replyTo = messageField(value.replyTo);
   if (to === null || subject === null || replyTo === null || (to === undefined && replyTo === undefined)) return null;
+  // `outside` is a flag or nothing: a value of another type is a malformed event, not a quiet `false`.
+  const flag = value.outside;
+  if (flag !== undefined && flag !== null && !isFlag(flag)) return null;
+  const outside = flag === true ? true : undefined;
   // An absent field reads `undefined`, as `ask-closed`'s optional fields do.
-  return { type: "message", requestId, body, to, subject, replyTo };
+  return { type: "message", requestId, body, to, subject, replyTo, outside };
 }
 
 /** One `events` reply, after the id rule, cleaning and caps. */
