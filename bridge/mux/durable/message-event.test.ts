@@ -52,6 +52,18 @@ describe("the message event", () => {
     expect(read({ type: "message", requestId: "req-0002", replyTo: "wt_aaaaaaaaaaa1", body: "ok" })).toEqual([{ type: "message", requestId: "req-0002", replyTo: "wt_aaaaaaaaaaa1", body: "ok" }]);
   });
 
+  test("reads `outside: true` as the flag, and `false` or no flag as none", () => {
+    expect(read({ type: "message", requestId: "req-0003", to: "tk/w2:p1", body: "go", outside: true })).toEqual([{ type: "message", requestId: "req-0003", to: "tk/w2:p1", body: "go", outside: true }]);
+    const [plain] = read({ type: "message", requestId: "req-0004", to: "tk/w2:p1", body: "go", outside: false });
+    expect(plain).toBeDefined();
+    expect((plain as DurableMessageEvent).outside).toBeUndefined();
+  });
+
+  test("is dropped when `outside` is not a flag", () => {
+    expect(read({ type: "message", requestId: "req-0005", to: "tk/w2:p1", body: "go", outside: "yes" })).toEqual([]);
+    expect(read({ type: "message", requestId: "req-0006", to: "tk/w2:p1", body: "go", outside: 1 })).toEqual([]);
+  });
+
   test("is dropped with no request id, no body, no address and no reply, or a field past its cap", () => {
     expect(read({ type: "message", to: "x/y", body: "b" })).toEqual([]);
     expect(read({ type: "message", requestId: "req-0001", to: "x/y", body: "" })).toEqual([]);

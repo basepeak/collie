@@ -396,8 +396,7 @@ import {
   type CrewDialAnswer,
 } from "./walky/crew.ts";
 import { isResting, type RouteRemote, type SendResult, type WalkyHost, type WalkyPane } from "./walky/deliver.ts";
-import { ProgramRoad, programMessageId } from "./walky/program-road.ts";
-import { readWalkyRequest } from "./walky/parse.ts";
+import { ProgramRoad, programMessageId, programSendInput } from "./walky/program-road.ts";
 import { INSTANCE_TICK_MS, WalkyInstances } from "./walky/instances.ts";
 import { EventBus } from "./events/bus.ts";
 import { attachSessionSource } from "./events/sources.ts";
@@ -2791,15 +2790,13 @@ async function programWalkyMessage(session: string, paneId: string, event: Durab
   const pane = walkyHost.panes().find((candidate) => candidate.session === session && candidate.paneId === paneId);
   if (pane === undefined || !pane.agent) return;
   const id = programMessageId(session, paneId, event.requestId);
-  const line = JSON.stringify({ v: 1, op: "send", id, to: event.to ?? null, body: event.body, replyTo: event.replyTo ?? null, subject: event.subject ?? null });
-  const read = readWalkyRequest(line, line.length);
-  if (!read.ok || read.request.op !== "send") {
-    console.warn(`[walky] a message from ${session}/${paneId} was not read: ${read.ok ? "not a send" : read.reason}`);
+  const read = programSendInput(id, event);
+  if (!read.ok) {
+    console.warn(`[walky] a message from ${session}/${paneId} was not read: ${read.reason}`);
     return;
   }
-  const request = read.request;
   try {
-    const answer = await walky.send({ id: request.id, to: request.to, body: request.body, replyTo: request.replyTo, subject: request.subject }, { kind: "agent", pane });
+    const answer = await walky.send(read.input, { kind: "agent", pane });
     if (!answer.ok) console.warn(`[walky] a message from ${session}/${paneId} was refused: ${answer.error}`);
   } catch (err) {
     console.warn(`[walky] a message from ${session}/${paneId} failed: ${err instanceof Error ? err.message : String(err)}`);
