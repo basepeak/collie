@@ -73,6 +73,7 @@ import { useMuxCapability, useMuxUnsupportedKeys } from "@/lib/mux-capability";
 import { useOperatorCommands, useOperatorKeys, useUploadCapability } from "@/lib/operator-config";
 import {
   acceptAttribute,
+  acceptedSummary,
   attachmentKind,
   composeLine,
   expandAttachmentInText,
@@ -3245,7 +3246,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       return;
     }
     if (refusal === "badType") {
-      setStatus(translate("composer.upload.badType", { name: file.name }), "error");
+      setStatus(translate("composer.upload.badType", { name: file.name, types: acceptedSummary(limits) }), "error");
       return;
     }
     finishEdit(file);
@@ -3291,7 +3292,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       return;
     }
     if (refusal === "badType") {
-      setStatus(translate("composer.upload.badType", { name: file.name }), "error");
+      setStatus(translate("composer.upload.badType", { name: file.name, types: acceptedSummary(limits) }), "error");
       return;
     }
     if (!alreadyHeld) beginUpload();
@@ -3641,7 +3642,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         continue;
       }
       if (refusal === "badType") {
-        if (announceBadType) setStatus(translate("composer.upload.badType", { name: file.name }), "error");
+        if (announceBadType) setStatus(translate("composer.upload.badType", { name: file.name, types: acceptedSummary(limits) }), "error");
         continue;
       }
       if (isEditableImage(file, limits)) {

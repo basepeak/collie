@@ -75,6 +75,24 @@ describe("resolveAttachments", () => {
     }
   });
 
+  test("a voice note goes by its path, typed by the kind the upload saved, never with codec parameters", async () => {
+    const dir = uploads();
+    const kinds: [string, string][] = [
+      ["ogg", "audio/ogg"],
+      ["opus", "audio/ogg"],
+      ["mp3", "audio/mpeg"],
+      ["m4a", "audio/mp4"],
+      ["wav", "audio/wav"],
+    ];
+    for (const [ext, mime] of kinds) {
+      const id = `conv-1-mabc15-0badcafe.${ext}`;
+      writeFileSync(join(dir, id), "OggS");
+      const got = await resolveAttachments([{ id, name: `voice.${ext}` }], dir);
+      if ("refused" in got) throw new Error(got.refused);
+      expect(got.map((a) => [a.mime, a.data])).toEqual([[mime, undefined]]);
+    }
+  });
+
   test("an image comes whole with its sniffed type, a text file by its path", async () => {
     const dir = uploads();
     const got = await resolveAttachments([{ id: IMAGE_ID, name: "shot.png" }, { id: TEXT_ID, name: "notes.md" }], dir);

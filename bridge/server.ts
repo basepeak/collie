@@ -208,7 +208,7 @@ import type { Push, PushMessage, PushSubscription } from "./push.ts";
 import { RefreshCoalescer } from "./refresh.ts";
 import { herdTagFor, selectView, type SessionRegistry, type SessionRuntime, widenedPanes } from "./sessions.ts";
 import type { Snooze } from "./snooze.ts";
-import { IMAGE_EXTS, looksLikeZip, OFFICE_EXTS, publishedTextTypes, readZipNames, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts";
+import { AUDIO_EXTS, IMAGE_EXTS, looksLikeZip, OFFICE_EXTS, publishedTextTypes, readZipNames, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts";
 import { compareSemver, type UpdateMonitor } from "./update.ts";
 import { readStagingLog } from "./staging-log.ts";
 import {
@@ -4810,6 +4810,7 @@ export function startServer(opts: {
               maxBytes: cfg.maxUploadBytes,
               imageTypes: [...IMAGE_EXTS],
               docTypes: [...OFFICE_EXTS],
+              audioTypes: [...AUDIO_EXTS],
               textTypes: publishedTextTypes(cfg.uploadExtraTypes),
             },
             // The lead's own switch, for the lead's own answer only. A member-scoped read leaves the

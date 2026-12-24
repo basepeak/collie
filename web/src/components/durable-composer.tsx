@@ -46,7 +46,7 @@ import { useHandsFree, useSttCapability } from "@/lib/stt";
 import { ActionRow } from "@/components/action-sheet-rows";
 import { AnchoredMenu } from "@/components/ui/anchored-menu";
 import { AttachmentChip, type ComposerAttachment } from "@/components/attachment-chip";
-import { acceptAttribute, attachmentKind, limitMb, PHOTO_ACCEPT, rejectAttachment, uploadLimits } from "@/lib/attachments";
+import { acceptAttribute, acceptedSummary, attachmentKind, limitMb, PHOTO_ACCEPT, rejectAttachment, uploadLimits } from "@/lib/attachments";
 import { useUploadCapability } from "@/lib/operator-config";
 import { describeApiError } from "@/lib/api-error-message";
 import { uploadFile } from "@/lib/api";
@@ -329,7 +329,7 @@ export function DurableComposer({
           continue;
         }
         if (rejected === "badType") {
-          setStatus(t("composer.upload.badType", { name: file.name }), "error");
+          setStatus(t("composer.upload.badType", { name: file.name, types: acceptedSummary(limits) }), "error");
           continue;
         }
         try {
