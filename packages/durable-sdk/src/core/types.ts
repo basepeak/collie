@@ -258,7 +258,8 @@ export type SessionEvent =
    * `to` (an address from `collie walky who`) or, for a reply, to the sender of `replyTo`. `requestId` makes it one
    * message: the same id read twice sends nothing twice. The body is at most 4,000 characters.
    */
-  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string };
+  /** `outside: true` lets the message leave the pane's space, as `collie walky send --outside` (WIRE.md 7.17). */
+  | { type: "message"; requestId: string; to?: string; body: string; subject?: string; replyTo?: string; outside?: boolean };
 
 /** The events a program may append itself. The SDK writes `ask`, `ask-closed` and `state`. */
 export type ProgramEvent = Exclude<SessionEvent, { type: "ask" | "ask-closed" | "state" }>;

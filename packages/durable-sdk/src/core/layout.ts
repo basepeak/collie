@@ -436,6 +436,8 @@ function cleanMessage(e: Extract<ProgramEvent, { type: "message" }>): ProgramEve
   if (to !== undefined) out.to = to;
   if (replyTo !== undefined) out.replyTo = replyTo;
   if (subject !== undefined) out.subject = subject;
+  if (e.outside !== undefined && e.outside !== null && e.outside !== true && e.outside !== false) throw new TypeError("a message's `outside` is true or false");
+  if (e.outside === true) out.outside = true;
   return out;
 }
 

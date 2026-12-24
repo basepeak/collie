@@ -4,6 +4,10 @@
 Each version names the durable wire version it speaks. Until the package leaves the `experimental` dist-tag, a minor
 release may change the API.
 
+## [0.6.0]
+
+- **A message can leave the pane's space** (basepeak/collie fork, WIRE.md 7.17). `pane.event({ type: "message", ..., outside: true })` carries the flag to Collie, which lets the message across the space border as `collie walky send --outside` does: the receipt says `via: outside` and the receiver's header carries the word `outside`. In 0.5.0 the flag was dropped before it reached the wire. `outside: false` or no flag sends as before; any other value is a `TypeError`. `WIRE_VERSION` stays 1.
+
 ## [0.5.0]
 
 - **A send can carry photos and files** (basepeak/collie fork, WIRE.md 7.18). A program that declares `caps.attachments` (in `ALL_CAPS`, so on by default) gets `SendContext.attachments` and `SendHookRequest.attachments`: at most 4, each `{ name, mime, size, path, data? }`. `path` is the file on the machine that runs Collie for the agent, under Collie's uploads folder; `data` holds the bytes of an image (png, jpeg, gif, webp, type sniffed by Collie) of at most 5 MiB. A send with attachments may be up to 32 MiB; one without keeps the 64 KiB rule. A list that does not read is 400, never a send with a file missing. `./pi`: a program's own `submit` gets `attachments` (optional); Pi Durable's own submit gets one `[file: name (mime) at path]` line per file after the words. `readAttachments`, `Attachment`, `ATTACHMENTS_MAX`, `ATTACHMENT_IMAGE_MAX` and `SEND_BODY_MAX` are exported. `WIRE_VERSION` stays 1.
