@@ -55,8 +55,8 @@ describe("the message event", () => {
   test("reads `outside: true` as the flag, and `false` or no flag as none", () => {
     expect(read({ type: "message", requestId: "req-0003", to: "tk/w2:p1", body: "go", outside: true })).toEqual([{ type: "message", requestId: "req-0003", to: "tk/w2:p1", body: "go", outside: true }]);
     const [plain] = read({ type: "message", requestId: "req-0004", to: "tk/w2:p1", body: "go", outside: false });
-    expect(plain).toBeDefined();
-    expect((plain as DurableMessageEvent).outside).toBeUndefined();
+    expect(plain?.type).toBe("message");
+    expect(plain !== undefined && plain.type === "message" ? plain.outside : "not read").toBeUndefined();
   });
 
   test("is dropped when `outside` is not a flag", () => {
