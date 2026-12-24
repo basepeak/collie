@@ -108,6 +108,64 @@ export function docExtFromBytes(head: Uint8Array): string | null {
   return matchesAt(head, 0, PDF_MAGIC) ? "pdf" : null;
 }
 
+// ── Audio ─────────────────────────────────────────────────────────────────────────────────────
+//
+// A voice note (WhatsApp's is Opus in an Ogg container, `audio/ogg; codecs=opus`, named `.opus` or
+// `.ogg`) is binary, so the text path refuses it. Each format taken here has a signature, so it is
+// taken the way a PDF is: by its bytes. The name only chooses between `.ogg` and `.opus` for an Ogg
+// file, both of which are the same container. Nothing here decodes it; the agent reads it by path.
+
+/** The audio formats Collie takes, as bare lowercase extensions. Published on `/api/config`. */
+export const AUDIO_EXTS: readonly string[] = ["ogg", "opus", "mp3", "m4a", "wav"];
+
+/** The MP4 brands an audio-only file declares (`M4A `, `M4B `); any other brand counts only under a `.m4a` name. */
+const M4A_BRANDS: ReadonlySet<string> = new Set(["M4A ", "M4B "]);
+
+/**
+ * The first packet of an Ogg stream, after the first page's header (27 bytes) and its segment
+ * table: `OpusHead` for Opus, `\x01vorbis` for Vorbis. Anything else in an Ogg (Theora video, an
+ * unknown codec) is refused.
+ */
+function oggCodec(head: Uint8Array): "opus" | "vorbis" | null {
+  if (head.length < 27) return null;
+  const start = 27 + head[26]!;
+  if (matchesAt(head, start, [0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64])) return "opus";
+  if (matchesAt(head, start, [0x01, 0x76, 0x6f, 0x72, 0x62, 0x69, 0x73])) return "vorbis";
+  return null;
+}
+
+/** Whether the head is an MPEG audio layer III frame header (an MP3 without an ID3 tag). */
+function mp3Frame(head: Uint8Array): boolean {
+  if (head.length < 3 || head[0] !== 0xff) return false;
+  const b1 = head[1]!;
+  // 11 sync bits, a version that is not "reserved" (01), layer III (01).
+  if ((b1 & 0xe0) !== 0xe0 || (b1 & 0x18) === 0x08 || (b1 & 0x06) !== 0x02) return false;
+  const bitrate = head[2]! >> 4;
+  const rate = (head[2]! >> 2) & 0x03;
+  return bitrate !== 0x0f && rate !== 0x03;
+}
+
+/**
+ * The audio extension a file's leading bytes imply, or null. `name` only picks `opus` over `ogg`
+ * for an Opus stream, and lets an MP4 with a general brand count as `.m4a`. Pure — unit-tested.
+ */
+export function audioExtFromBytes(head: Uint8Array, name = ""): string | null {
+  const claimed = extFromName(name);
+  if (matchesAt(head, 0, [0x4f, 0x67, 0x67, 0x53])) {
+    const codec = oggCodec(head);
+    if (codec === null) return null;
+    return codec === "opus" && claimed === "opus" ? "opus" : "ogg";
+  }
+  if (matchesAt(head, 0, [0x49, 0x44, 0x33]) || mp3Frame(head)) return "mp3"; // "ID3", or a bare frame
+  if (matchesAt(head, 4, [0x66, 0x74, 0x79, 0x70])) {
+    // "ftyp": an MP4 file. Audio by its brand, or by its name when the brand is a general one.
+    const brand = String.fromCharCode(...head.subarray(8, 12));
+    return M4A_BRANDS.has(brand) || claimed === "m4a" ? "m4a" : null;
+  }
+  if (matchesAt(head, 0, [0x52, 0x49, 0x46, 0x46]) && matchesAt(head, 8, [0x57, 0x41, 0x56, 0x45])) return "wav"; // RIFF…WAVE
+  return null;
+}
+
 // ── Office documents ─────────────────────────────────────────────────────────────────────────
 //
 // A docx, xlsx or pptx (Office Open XML) and an odt, ods or odp (OpenDocument) are ZIP archives, so
@@ -316,6 +374,8 @@ export function extFromName(name: string): string | null {
  * to refuse it. Bytes first (an image is what its signature says, whatever it is called), then the
  * name against the text allow-list with the bytes as a veto.
  *
+ * An audio file (a voice note) is taken by its signature too, see {@link audioExtFromBytes}.
+ *
  * `zipNames` is the entry list {@link readZipNames} read when the head is a ZIP: an Office
  * document is taken by what its archive lists, whatever it is called.
  *
@@ -333,6 +393,8 @@ export function uploadExt(
   if (image !== null) return image;
   const doc = docExtFromBytes(head) ?? (zipNames === null ? null : officeExt(head, zipNames));
   if (doc !== null) return doc;
+  const audio = audioExtFromBytes(head, name);
+  if (audio !== null) return audio;
   const claimed = extFromName(name);
   if (claimed === null) return null;
   if (!TEXT_EXTS.includes(claimed) && !extraExts.includes(claimed)) return null;

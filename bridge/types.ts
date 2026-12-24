@@ -2874,6 +2874,8 @@ export interface UploadCapability {
   imageTypes: string[];
   /** Document extensions accepted (`pdf` and the Office formats), sniffed from the bytes like an image. Absent on an older bridge. */
   docTypes?: string[];
+  /** Audio extensions accepted (voice notes: `ogg`, `opus`, `mp3`, `m4a`, `wav`), sniffed from the bytes. Absent on an older bridge. */
+  audioTypes?: string[];
   /** Text extensions accepted, bare and lowercase — taken from the name, with a binary veto. */
   textTypes: string[];
 }
