@@ -2845,6 +2845,8 @@ export interface UploadCapability {
   maxBytes: number;
   /** Image extensions accepted, bare and lowercase — sniffed from the bytes, never from the name. */
   imageTypes: string[];
+  /** Office extensions accepted (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`), taken by what the archive lists, whatever the file is called. Absent on an older bridge. */
+  docTypes?: string[];
   /** Text and PDF extensions accepted, bare and lowercase — taken from the name, then checked against the bytes (carried in `textTypes` for wire compatibility; not all entries are UTF-8 plain text). */
   textTypes: string[];
 }

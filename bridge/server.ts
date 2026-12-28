@@ -207,7 +207,7 @@ import type { Push, PushMessage, PushSubscription } from "./push.ts";
 import { RefreshCoalescer } from "./refresh.ts";
 import { herdTagFor, selectView, type SessionRegistry, type SessionRuntime, widenedPanes } from "./sessions.ts";
 import type { Snooze } from "./snooze.ts";
-import { IMAGE_EXTS, publishedTextTypes, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts";
+import { IMAGE_EXTS, looksLikeZip, OFFICE_EXTS, publishedTextTypes, readZipNames, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts";
 import { compareSemver, type UpdateMonitor } from "./update.ts";
 import { readStagingLog } from "./staging-log.ts";
 import {
@@ -4804,6 +4804,7 @@ export function startServer(opts: {
             upload: {
               maxBytes: cfg.maxUploadBytes,
               imageTypes: [...IMAGE_EXTS],
+              docTypes: [...OFFICE_EXTS],
               textTypes: publishedTextTypes(cfg.uploadExtraTypes),
             },
             // The lead's own switch, for the lead's own answer only. A member-scoped read leaves the
@@ -10496,7 +10497,9 @@ async function uploadPane(
     return json({ ok: false, ...apiError("upload.no_file") } satisfies UploadResponse, ae);
   }
   const head = new Uint8Array(await file.slice(0, TEXT_SNIFF_BYTES).arrayBuffer());
-  const ext = uploadExt(file.name, head, cfg.uploadExtraTypes);
+  // An Office document is a ZIP: its entry names (central directory only, nothing inflated) say which.
+  const zipNames = looksLikeZip(head) ? await readZipNames(file) : null;
+  const ext = uploadExt(file.name, head, cfg.uploadExtraTypes, zipNames);
   if (!ext) {
     // The client's own Content-Type rides along as the DETAIL only — it names what the operator
     // thought they sent, and the decision above never consulted it.
