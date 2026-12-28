@@ -95,6 +95,7 @@ describe("POST /share with no service worker", () => {
   test("a GET of /share is the app shell's business, not this route's", async () => {
     const res = await fetch(`${base}/share`, { redirect: "manual" });
     await res.body?.cancel();
-    expect(res.status).not.toBe(303);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.status).toBeLessThan(500);
   });
 });
