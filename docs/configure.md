@@ -1154,16 +1154,21 @@ Target). To send a WhatsApp voice note, or a photo or document from another app:
 
 1. In the other app, choose **Share** on the item, then **Collie**.
 2. Collie opens on the session you set with **Open on launch**, or on the Dashboard when none is set.
-3. The shared files join that session's message box as if you had picked them, and any shared text
-   goes into the draft. On the Dashboard, open a session and they join its box.
-4. Tap **Send**. The files go up to the host when the box takes them, as picked files do, but the
+3. A sheet lists what arrived: each file's name and size, and any shared text. Tap **Attach** to
+   use them, or **Discard** to drop them. Nothing goes to the host before you tap **Attach**.
+4. The files join that session's message box as if you had picked them, and the shared text goes
+   into the draft. On the Dashboard, open a session and they join its box.
+5. Tap **Send**. The files go up to the host when the box takes them, as picked files do, but the
    agent gets nothing before you send.
 
-The files are checked as picked files are: the same types, the same `COLLIE_MAX_UPLOAD_MB`. Until a
-message box takes them, they stay on the phone, in the app's own storage, never on the host. A share
-is kept for one hour, and at most four files and 100 MB in all are kept from one share. Collie
-must have been opened once since it was installed, so its offline worker is running. Otherwise it
-says "The share did not reach Collie", and nothing was kept.
+Collie asks before it attaches anything because any web page open in the same browser could send
+files to the share address. Tap **Attach** only for something you shared yourself.
+
+The files are checked as picked files are: the same types, the same `COLLIE_MAX_UPLOAD_MB`. Until
+you attach them, they stay on the phone, in the app's own storage, never on the host. A share is
+kept for one hour. At most four files and 100 MB in all are kept from one share, and the sheet says
+how many were left out. Collie must have been opened once since it was installed, so its offline
+worker is running. Otherwise it says "The share did not reach Collie", and nothing was kept.
 
 To mark up a photo before you send it:
 

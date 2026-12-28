@@ -360,7 +360,7 @@ export function DurableComposer({
   }
   const filesNow = useRef<ComposerAttachment[]>([]);
   const nextFile = useRef(1);
-  // A share from the phone's share sheet (fork): its files join as if picked, its words go into an empty draft
+  // A share the operator confirmed (fork, components/share-sheet.tsx): its files join as if picked, its words go into an empty draft
   // or after the draft's own. Waits for the host's own upload list, so the legacy fallback never refuses audio.
   useSharedFiles(!off && published !== null, async ({ files: shared, text }) => {
     if (text !== "") {

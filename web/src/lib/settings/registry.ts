@@ -287,6 +287,7 @@ export const NOT_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["collie:send-intent:", "a send in flight"],
   ["collie:dequeue-pending:", "a take-back in flight"],
   ["collie:create-intent:", "a start in flight"],
+  ["collie:share:pending", "a share from the phone waiting for its confirm sheet"],
   ["collie:no-prompts-confirmed:v1", "a confirmation seen once"],
   ["collie:update-mode:closed:v1", "the update screen closed once"],
   ["collie:update-mode:v1", "the update screen in progress"],

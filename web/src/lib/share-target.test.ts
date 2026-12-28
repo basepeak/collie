@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   isShareId,
   readShareForm,
-  SHARE_MAX_BYTES,
+  SHARE_FILES_FIELD,
   SHARE_MAX_FILES,
+  SHARE_TARGET,
+  SHARE_TEXT_MAX,
   SHARE_TTL_MS,
   shareCacheName,
   storeShare,
@@ -63,41 +65,73 @@ describe("readShareForm", () => {
     const capped = readShareForm(big, 12);
     expect(capped.files.map((f) => f.name)).toEqual(["a.ogg", "b.ogg"]);
     expect(capped.dropped).toBe(1);
-    expect(SHARE_MAX_BYTES).toBe(100 * 1024 * 1024);
   });
 });
 
+/** A share that took, narrowed for the test. */
+function items(got: Awaited<ReturnType<typeof takeShare>>) {
+  if (got === "expired" || got === "failed") throw new Error(`expected items, got ${got}`);
+  return got;
+}
+
 describe("storeShare / takeShare", () => {
-  it("gives back the files and words once, then nothing", async () => {
+  it("gives back the files and words once, then says it is gone", async () => {
     const cache = new MapCache();
-    const id = await storeShare(cache, BASE, { files: [voice()], text: "hi" }, 1_000, ID);
+    const id = await storeShare(cache, BASE, { files: [voice()], text: "hi", dropped: 2 }, 1_000, ID);
     expect(id).toBe(ID);
-    const got = await takeShare(cache, BASE, ID, 2_000);
-    expect(got?.text).toBe("hi");
-    expect(got?.files.map((f) => [f.name, f.type, f.size])).toEqual([["PTT-20261228-WA0003.opus", "audio/ogg", 7]]);
-    expect(new Uint8Array(await got!.files[0]!.arrayBuffer())).toEqual(new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3]));
+    const got = items(await takeShare(cache, BASE, ID, 2_000));
+    expect(got.text).toBe("hi");
+    expect(got.dropped).toBe(2);
+    expect(got.files.map((f) => [f.name, f.type, f.size])).toEqual([["PTT-20261228-WA0003.opus", "audio/ogg", 7]]);
+    expect(new Uint8Array(await got.files[0]!.arrayBuffer())).toEqual(new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3]));
     expect(cache.map.size).toBe(0);
-    expect(await takeShare(cache, BASE, ID, 2_000)).toBeNull();
+    expect(await takeShare(cache, BASE, ID, 2_000)).toBe("expired");
   });
 
   it("an expired share is removed and not given back", async () => {
     const cache = new MapCache();
-    await storeShare(cache, BASE, { files: [voice()], text: "" }, 1_000, ID);
-    expect(await takeShare(cache, BASE, ID, 1_000 + SHARE_TTL_MS + 1)).toBeNull();
+    await storeShare(cache, BASE, { files: [voice()], text: "", dropped: 0 }, 1_000, ID);
+    expect(await takeShare(cache, BASE, ID, 1_000 + SHARE_TTL_MS + 1)).toBe("expired");
     expect(cache.map.size).toBe(0);
+  });
+
+  it("counts a file gone from the cache since as left out", async () => {
+    const cache = new MapCache();
+    await storeShare(cache, BASE, { files: [voice(), voice()], text: "", dropped: 1 }, 0, ID);
+    cache.map.delete(`${BASE}__share/${ID}/0`);
+    const got = items(await takeShare(cache, BASE, ID, 1));
+    expect(got.files).toHaveLength(1);
+    expect(got.dropped).toBe(2);
+  });
+
+  it("a record that does not read is failed, and removed", async () => {
+    const cache = new MapCache();
+    await storeShare(cache, BASE, { files: [voice()], text: "", dropped: 0 }, 0, ID);
+    cache.map.set(`${BASE}__share/${ID}/meta`, new Response("null"));
+    expect(await takeShare(cache, BASE, ID, 1)).toBe("failed");
+    expect(cache.map.size).toBe(0);
+  });
+
+  it("cuts long words to the cap", async () => {
+    const cache = new MapCache();
+    cache.map.set(`${BASE}__share/${ID}/meta`, Response.json({ at: 0, text: "x".repeat(SHARE_TEXT_MAX + 10), files: [] }));
+    expect(items(await takeShare(cache, BASE, ID, 1)).text).toHaveLength(SHARE_TEXT_MAX);
   });
 
   it("refuses an id it never minted", async () => {
     const cache = new MapCache();
-    expect(await takeShare(cache, BASE, "../meta", 0)).toBeNull();
+    expect(await takeShare(cache, BASE, "../meta", 0)).toBe("failed");
     expect(isShareId("none")).toBe(true);
+    expect(isShareId("failed")).toBe(true);
     expect(isShareId("../x")).toBe(false);
   });
 
-  it("the sweep removes old shares and keeps fresh ones", async () => {
+  it("the sweep removes old shares and shares with an unreadable record, and keeps fresh ones", async () => {
     const cache = new MapCache();
-    await storeShare(cache, BASE, { files: [voice()], text: "" }, 0, ID);
-    const fresh = await storeShare(cache, BASE, { files: [voice()], text: "" }, SHARE_TTL_MS + 10);
+    await storeShare(cache, BASE, { files: [voice()], text: "", dropped: 0 }, 0, ID);
+    const broken = await storeShare(cache, BASE, { files: [voice()], text: "", dropped: 0 }, SHARE_TTL_MS);
+    cache.map.set(`${BASE}__share/${broken}/meta`, new Response("null"));
+    const fresh = await storeShare(cache, BASE, { files: [voice()], text: "", dropped: 0 }, SHARE_TTL_MS + 10);
     await sweepShares(cache, BASE, SHARE_TTL_MS + 20);
     expect([...cache.map.keys()].every((url) => url.includes(fresh))).toBe(true);
     expect(cache.map.size).toBe(2);
@@ -106,5 +140,15 @@ describe("storeShare / takeShare", () => {
   it("names one cache per mount", () => {
     expect(shareCacheName("/")).toBe("collie-share");
     expect(shareCacheName("/collie/")).toBe("collie-share:/collie/");
+  });
+});
+
+describe("SHARE_TARGET (the manifest's share_target)", () => {
+  it("posts multipart to the share path, with the files in the field the worker reads", () => {
+    expect(SHARE_TARGET.action).toBe("./share");
+    expect(SHARE_TARGET.method).toBe("POST");
+    expect(SHARE_TARGET.enctype).toBe("multipart/form-data");
+    expect(SHARE_TARGET.params.files.map((f) => f.name)).toEqual([SHARE_FILES_FIELD]);
+    expect(SHARE_TARGET.params.files[0]?.accept).toEqual(expect.arrayContaining(["audio/*", ".opus", ".ogg"]));
   });
 });

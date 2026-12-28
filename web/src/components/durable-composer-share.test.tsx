@@ -1,35 +1,31 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { __resetPending } from "@/lib/durable-pending";
 import { asJsonObject, type JsonObject } from "@/lib/json";
-import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-config";
-import { PENDING_KEY } from "@/lib/share-inbox";
-import { storeShare } from "@/lib/share-target";
+import { __resetOperatorCommands, loadOperatorCommands, refreshOperatorConfig } from "@/lib/operator-config";
+import { __resetAcceptedShare, acceptShare, shareAccepted } from "@/lib/share-inbox";
 import { server } from "@/test/setup";
 import { DurableComposer, type DurableComposerProps } from "./durable-composer";
 
-// SHARE TO COLLIE (fork, lib/share-target.ts): a WhatsApp voice note shared from the phone's share sheet waits in
-// Cache Storage, and the composer that opens next takes it as if picked: uploaded, shown as a chip, sent by id.
+// SHARE TO COLLIE (fork, lib/share-target.ts): a WhatsApp voice note the operator confirmed in the share sheet
+// (components/share-sheet.tsx) is taken by the composer as if picked: uploaded, shown as a chip, sent by id.
 
-const ID = "0123abcd-0123-4abc-8def-0123456789ab";
 const UPLOAD = { maxBytes: 10 * 1024 * 1024, imageTypes: ["png"], docTypes: ["pdf"], audioTypes: ["ogg", "opus"], textTypes: ["md"] };
 
-async function config(upload: object | undefined): Promise<void> {
+async function config(withUpload: boolean): Promise<void> {
   __resetOperatorCommands();
-  server.use(
-    http.get("/api/config", () =>
-      HttpResponse.json({
-        push: false,
-        vapidPublicKey: "",
-        mux: { name: "durable", capabilities: { sendTurn: true }, unsupportedKeys: [], notes: {} },
-        ...(upload ? { upload } : {}),
-      }),
-    ),
-  );
+  const body: JsonObject = {
+    push: false,
+    vapidPublicKey: "",
+    mux: { name: "durable", capabilities: { sendTurn: true }, unsupportedKeys: [], notes: {} },
+  };
+  if (withUpload) body.upload = UPLOAD;
+  server.use(http.get("/api/config", () => HttpResponse.json(body)));
   await loadOperatorCommands();
 }
 
@@ -49,37 +45,40 @@ function stubs() {
   return { sends, names };
 }
 
-/** A Cache Storage holding one share, as the service worker left it. */
-async function sharedVoiceNote(text = ""): Promise<void> {
-  const map = new Map<string, Response>();
-  const cache = {
-    put: async (r: Request, res: Response) => void map.set(r.url, res),
-    match: async (r: Request) => map.get(r.url)?.clone(),
-    delete: async (r: Request) => map.delete(r.url),
-    keys: async () => [...map.keys()].map((u) => new Request(u)),
-  };
-  vi.stubGlobal("caches", { open: async () => cache });
+/** A voice note the operator confirmed with Attach. */
+function acceptedVoiceNote(text = ""): void {
   const voice = new File([new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0, 2])], "PTT-20261228-WA0003.opus", { type: "audio/ogg" });
-  await storeShare(cache, `${location.origin}/`, { files: [voice], text }, Date.now(), ID);
-  sessionStorage.setItem(PENDING_KEY, ID);
+  acceptShare({ files: [voice], text, dropped: 0 });
 }
 
+const BASE_PROPS: DurableComposerProps = {
+  paneId: "c1",
+  turnId: "turn-7",
+  status: "idle",
+  sendProtocol: true,
+  locked: false,
+  lockedWhy: "",
+  offline: false,
+  display: { open: false, onToggle: vi.fn() },
+  onSent: vi.fn(),
+  onReload: vi.fn(),
+};
+
 function draw(over: Partial<DurableComposerProps> = {}) {
-  const props: DurableComposerProps = {
-    paneId: "c1",
-    turnId: "turn-7",
-    status: "idle",
-    sendProtocol: true,
-    locked: false,
-    lockedWhy: "",
-    offline: false,
-    display: { open: false, onToggle: vi.fn() },
-    onSent: vi.fn(),
-    onReload: vi.fn(),
-    ...over,
-  };
-  const router = createMemoryRouter([{ path: "/", element: <DurableComposer {...props} /> }]);
+  const router = createMemoryRouter([{ path: "/", element: <DurableComposer {...BASE_PROPS} {...over} /> }]);
   return render(<RouterProvider router={router} />);
+}
+
+/** The composer behind a lock the test lifts, without remounting it. */
+function drawLocked(): () => void {
+  let unlock = () => {};
+  function Harness() {
+    const [locked, setLocked] = useState(true);
+    unlock = () => setLocked(false);
+    return <DurableComposer {...BASE_PROPS} locked={locked} lockedWhy={locked ? "read-only" : ""} />;
+  }
+  render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <Harness /> }])} />);
+  return () => act(() => unlock());
 }
 
 beforeAll(() => {
@@ -89,54 +88,64 @@ beforeAll(() => {
 });
 beforeEach(() => {
   __resetPending();
-  sessionStorage.clear();
+  __resetAcceptedShare();
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("DurableComposer — a share from the phone", () => {
+describe("DurableComposer — a share the operator confirmed", () => {
   it("takes a shared voice note as a chip and sends it by upload id", async () => {
-    await config(UPLOAD);
-    await sharedVoiceNote();
+    await config(true);
+    acceptedVoiceNote();
     const { sends, names } = stubs();
     draw();
     await waitFor(() => expect(names).toEqual(["upload"]));
     expect((await screen.findByLabelText(/attachments/i)).children).toHaveLength(1);
-    expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(shareAccepted()).toBe(false);
     await userEvent.setup().click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]).toMatchObject({ attachments: [{ id: "c1-mabc11-0123abc1.opus", name: "PTT-20261228-WA0003.opus" }] });
   });
 
-  it("puts shared words into the draft", async () => {
-    await config(UPLOAD);
-    await sharedVoiceNote("from Anna");
+  it("puts shared words after the draft's own", async () => {
+    await config(true);
     stubs();
     draw();
-    await waitFor(() => expect(screen.getByPlaceholderText("Message this conversation")).toHaveValue("from Anna"));
+    const field = screen.getByPlaceholderText("Message this conversation");
+    await userEvent.setup().type(field, "see this");
+    act(() => acceptedVoiceNote("from Anna"));
+    await waitFor(() => expect(field).toHaveValue("see this\nfrom Anna"));
+  });
+
+  it("takes nothing that was not confirmed", async () => {
+    await config(true);
+    const { names } = stubs();
+    draw();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(names).toEqual([]);
   });
 
   it("waits while the composer is locked, and takes it once unlocked", async () => {
-    await config(UPLOAD);
-    await sharedVoiceNote();
+    await config(true);
+    acceptedVoiceNote();
     const { names } = stubs();
-    const view = draw({ locked: true, lockedWhy: "read-only" });
+    const unlock = drawLocked();
     await new Promise((r) => setTimeout(r, 50));
     expect(names).toEqual([]);
-    expect(sessionStorage.getItem(PENDING_KEY)).toBe(ID);
-    const props: DurableComposerProps = {
-      paneId: "c1", turnId: "turn-7", status: "idle", sendProtocol: true, locked: false, lockedWhy: "", offline: false,
-      display: { open: false, onToggle: vi.fn() }, onSent: vi.fn(), onReload: vi.fn(),
-    };
-    view.rerender(<RouterProvider router={createMemoryRouter([{ path: "/", element: <DurableComposer {...props} /> }])} />);
+    expect(shareAccepted()).toBe(true);
+    unlock();
     await waitFor(() => expect(names).toHaveLength(1));
   });
 
-  it("says so when the share never reached the service worker", async () => {
-    await config(UPLOAD);
-    sessionStorage.setItem(PENDING_KEY, "none");
-    stubs();
-    const spy = vi.spyOn(await import("@/lib/status"), "setStatus");
+  it("waits for the host's upload list, and takes it once the list arrives", async () => {
+    await config(false);
+    acceptedVoiceNote();
+    const { names } = stubs();
     draw();
-    await waitFor(() => expect(spy).toHaveBeenCalledWith("The share did not reach Collie. Open Collie once, then share again.", "error"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(names).toEqual([]);
+    const body: JsonObject = { push: false, vapidPublicKey: "", upload: UPLOAD, mux: { name: "durable", capabilities: { sendTurn: true }, unsupportedKeys: [], notes: {} } };
+    server.use(http.get("/api/config", () => HttpResponse.json(body)));
+    await act(() => refreshOperatorConfig());
+    await waitFor(() => expect(names).toHaveLength(1));
   });
 });

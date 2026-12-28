@@ -1,17 +1,14 @@
-import { useEffect } from "react";
 import { RouterProvider } from "react-router";
 
 import { router } from "./router";
 import { BusyBar } from "@/components/busy-bar";
+import { ShareSheet } from "@/components/share-sheet";
 import { IdleLock } from "@/components/idle-lock";
 import { ThemeTrialRibbon } from "@/components/theme-trial-ribbon";
 import { UpdateScreen } from "@/components/update-screen";
 import { UpdateScreenProvider, useUpdateScreenValue } from "@/components/update-screen-provider";
 import { useIdleLock } from "@/hooks/use-idle-lock";
 import { useCatchingUp } from "@/lib/idle";
-import { t } from "@/lib/i18n";
-import { sharePending } from "@/lib/share-inbox";
-import { setStatus } from "@/lib/status";
 
 // THE PROVIDER IS OUTERMOST, and it has to be: the reading is owned out here, beside the sheet,
 // and it is also needed INSIDE the router, where the band lives. One hook call, handed to both.
@@ -34,11 +31,6 @@ export function App() {
 // generating a box, so it can't change layout — the cover already blocks pointers, this closes the
 // keyboard path behind it.
 function AppShell() {
-  // A share from the phone's share sheet that opened on a screen with no composer (no launch session set):
-  // say that its files wait for one (fork, lib/share-target.ts). A pane's composer takes it and says the rest.
-  useEffect(() => {
-    if (sharePending() && !/\/pane\//u.test(globalThis.location.pathname)) setStatus(t("share.waiting"), "info", null);
-  }, []);
   const { locked, unlock } = useIdleLock();
   // The cover outlives the lock by one beat: resuming refetches, and dropping the cover the instant
   // you tap would hand you back the same stale screen it just told you was frozen (see lib/idle).
@@ -70,6 +62,8 @@ function AppShell() {
       {/* A theme being tried (M59 spec 08): outside the inert wrapper and over everything, so the way
           back stands whatever covers the app and whatever the theme does to it. */}
       <ThemeTrialRibbon />
+      {/* Share to Collie (fork): what the phone's share sheet sent, for the operator to attach or discard. */}
+      <ShareSheet />
     </>
   );
 }

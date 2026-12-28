@@ -19,6 +19,7 @@ import {
 import { ineffectiveImportError, isForbiddenIneffectiveImport, mainChunkBudgetPlugin } from "./vite-bundle-guard";
 import { mathEnginesPlugin } from "./vite.math";
 import { glyphSetsPlugin, isGlyphChunkModule } from "./vite-glyphs";
+import { SHARE_TARGET } from "./src/lib/share-target";
 
 // The bridge (Bun server) serves the built app from `web/dist` and proxies nothing — the
 // browser talks to the same origin for both static files and /api. In `vite dev`, proxy the
@@ -359,40 +360,8 @@ export default defineConfig({
         shortcuts: [{ name: "Open launch session", short_name: "Launch session", url: "./?launch=1" }],
         // Fork: Collie in the phone's share sheet (web/src/lib/share-target.ts). A shared voice note, photo or
         // document is POSTed to `./share`, which the service worker keeps on the device and hands to the next
-        // composer as if picked. `accept` is the kinds the bridge takes (bridge/uploads.ts); the bridge still
-        // sniffs every file, so this list only decides where Collie shows up in the sheet.
-        share_target: {
-          action: "./share",
-          method: "POST",
-          enctype: "multipart/form-data",
-          params: {
-            title: "title",
-            text: "text",
-            url: "url",
-            files: [
-              {
-                name: "files",
-                accept: [
-                  "audio/*",
-                  "image/*",
-                  "application/pdf",
-                  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                  "application/vnd.oasis.opendocument.text",
-                  "application/vnd.oasis.opendocument.spreadsheet",
-                  "application/vnd.oasis.opendocument.presentation",
-                  "text/*",
-                  ".ogg",
-                  ".opus",
-                  ".m4a",
-                  ".mp3",
-                  ".wav",
-                ],
-              },
-            ],
-          },
-        },
+        // composer once the operator confirms it. The object lives beside the worker's code that reads it.
+        share_target: SHARE_TARGET,
         display: "standalone",
         // Not locked to portrait: the manifest was the only thing stopping an installed Collie from
         // rotating on a tablet. Every route lays out as a centred column rather than a fluid sheet —

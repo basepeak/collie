@@ -2072,11 +2072,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const published = useUploadCapability();
   const limits = uploadLimits(published);
   const accept = acceptAttribute(limits);
-  // A share from the phone's share sheet (fork, lib/share-target.ts): its words after the draft's own, its files
+  // A share the operator confirmed (fork, components/share-sheet.tsx): its words after the draft's own, its files
   // through the picker's path (a photo opens the edit sheet as a picked one does). Waits for the host's own upload
   // list and an open, writable box.
-  useSharedFiles(!locked && !offline && !startHeld && !direct.active && published !== null, async ({ files, text }) => {
-    if (text !== "") updateInputFrom((prev) => (prev.trim() === "" ? text : `${prev}\n${text}`));
+  useSharedFiles(!locked && !offline && !startHeld && !direct.active && published !== null, async ({ files, text: words }) => {
+    if (words !== "") updateInputFrom((prev) => (prev.trim() === "" ? words : `${prev}\n${words}`));
     await presentFiles(files, true);
   });
   // Whether the attach button ASKS. On a host that takes images and nothing else there is one

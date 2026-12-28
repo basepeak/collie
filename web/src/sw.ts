@@ -11,7 +11,7 @@ import { BUILD } from "./lib/build";
 import { keepPushPictureTrace, lookUpPushPicture } from "./lib/project-picture-push";
 import { FONT_URLS, navigationNetworkOnlyUnder } from "./lib/sw-routes";
 import { stripMount, sttCacheName, sttCopyToStore, sttStorable, sttSweepKeeps } from "./lib/stt-cache";
-import { readShareForm, SHARE_NONE, SHARE_PATH, shareCacheName, storeShare, sweepShares } from "./lib/share-target";
+import { receiveShare, SHARE_PATH, shareCacheName } from "./lib/share-target";
 
 // Where this worker is mounted (ADR 0052): the directory it was fetched from, which is the mount
 // the app registered it under (lib/pwa.ts) — `/` at the origin root, `/collie/` behind a proxy that
@@ -128,27 +128,15 @@ registerRoute(
 
 // SHARE TO COLLIE (fork, lib/share-target.ts). The phone's share sheet POSTs the shared files here
 // (vite.config.ts `share_target`). The worker keeps them in this device's Cache Storage and opens the app
-// on `./?share=<id>`; nothing goes to the bridge until the operator sends from a composer. A form that does
-// not read (or a cache that refuses) answers `./?share=none`, so the app can say the share did not arrive.
+// on `./?share=<id>`, where the operator confirms them (components/share-sheet.tsx) before anything is
+// uploaded. A share that cannot be kept answers `./?share=failed`. The URL check only says where the
+// request goes, not who sent it: any page can POST here, which is why the app asks first.
 const SHARE_URL = under(`/${SHARE_PATH}`);
 const SHARE_BASE = new URL(MOUNT, self.location.origin).href;
 const SHARE_CACHE = shareCacheName(MOUNT);
 registerRoute(
   ({ url, request }) => url.origin === self.location.origin && url.pathname === SHARE_URL && request.method === "POST",
-  async ({ request }) => {
-    let id = SHARE_NONE;
-    try {
-      const items = readShareForm(await request.formData());
-      if (items.files.length > 0 || items.text !== "") {
-        const cache = await caches.open(SHARE_CACHE);
-        await sweepShares(cache, SHARE_BASE, Date.now());
-        id = await storeShare(cache, SHARE_BASE, items, Date.now());
-      }
-    } catch {
-      id = SHARE_NONE;
-    }
-    return Response.redirect(`${SHARE_BASE}?share=${id}`, 303);
-  },
+  async ({ request }) => Response.redirect(await receiveShare(request, () => caches.open(SHARE_CACHE), SHARE_BASE, Date.now()), 303),
   "POST",
 );
 

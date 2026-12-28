@@ -114,6 +114,7 @@ const KEYS = new Map<string, KeyFate>([
   ["collie:chat-silhouette:v1:", { area: "session", prefix: true, fate: "wiped", why: "the silhouette of each pane's Chat page: row kinds, heights and line counts, never a word (lib/chat-silhouette.ts)" }],
   ["collie:dequeue-pending:", { area: "session", prefix: true, fate: "wiped", why: "the request id of a take-back (Edit on the waiting card) with no answer yet, no text (lib/dequeue-pending.ts)" }],
   ["collie:send-intent:", { area: "session", prefix: true, fate: "wiped", why: "the request id of a send with no answer, and the text of the draft it carried (lib/send-intent.ts)" }],
+  ["collie:share:pending", { area: "session", prefix: false, fate: "wiped", why: "the id of a share from the phone's share sheet waiting for its confirm sheet (lib/share-inbox.ts); its files are in Cache Storage" }],
   ["collie:create-intent:", { area: "session", prefix: true, fate: "wiped", why: "the request id of a quick launch, tab or space create with no answer, kept 30 seconds, and the folder it names (lib/create-intent.ts)" }],
   ["collie:new-sheet:again:v1", { area: "local", prefix: false, fate: "wiped", why: "the last start per machine names its folders" }],
   ["collie:no-prompts-confirmed:v1", { area: "local", prefix: false, fate: "wiped", why: "the per-device No prompts confirms name machines and command lines" }],

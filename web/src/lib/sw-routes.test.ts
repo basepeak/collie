@@ -214,10 +214,9 @@ describe("the service worker's runtime caching", () => {
     expect(SW_CODE).not.toMatch(/files\/image/);
   });
 
-  it("answers only a same-origin POST to the share path, keeps it on the device and opens the app (fork)", () => {
+  it("answers only a same-origin POST to the share path, through receiveShare, with a 303 (fork)", () => {
     expect(SW_CODE).toContain("url.origin === self.location.origin && url.pathname === SHARE_URL && request.method === \"POST\"");
-    expect(SW_CODE).toContain("Response.redirect(`${SHARE_BASE}?share=${id}`, 303)");
-    expect(SW_CODE).toMatch(/registerRoute\([\s\S]*?SHARE_URL[\s\S]*?"POST",\n\);/);
+    expect(SW_CODE).toContain("Response.redirect(await receiveShare(request, () => caches.open(SHARE_CACHE), SHARE_BASE, Date.now()), 303)");
   });
 
   it("creates the speech cache for nobody: it looks before it opens, in the route and in the sweep", () => {
