@@ -35,6 +35,7 @@ import { textRouteFor } from "@/lib/send-path";
 import { readSend, type SendReply } from "@/lib/send-protocol";
 import type { SendRequestBody } from "@/lib/surface/send";
 import { setStatus } from "@/lib/status";
+import { useSharedFiles } from "@/hooks/use-shared-files";
 import type { AgentStatus, Ask, PaneAction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { mintRequestId } from "@/lib/worktree-name";
@@ -223,7 +224,8 @@ export function DurableComposer({
   const canStop = stopOffered(status, target);
   const steerNow = steer && canSteer;
   // ── PHOTOS AND FILES (fork, WIRE.md 7.18): uploaded as for a terminal pane, then named on the send by upload id ──
-  const limits = uploadLimits(useUploadCapability());
+  const published = useUploadCapability();
+  const limits = uploadLimits(published);
   const [files, setFiles] = useState<ComposerAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -315,6 +317,11 @@ export function DurableComposer({
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = [...(e.target.files ?? [])];
     e.target.value = "";
+    await addFiles(picked);
+  }
+
+  /** Check, upload and chip `picked`: the picker's path, and a share's (fork, lib/share-target.ts). */
+  async function addFiles(picked: File[]) {
     if (picked.length === 0 || off) return;
     setUploading(true);
     try {
@@ -353,6 +360,15 @@ export function DurableComposer({
   }
   const filesNow = useRef<ComposerAttachment[]>([]);
   const nextFile = useRef(1);
+  // A share from the phone's share sheet (fork): its files join as if picked, its words go into an empty draft
+  // or after the draft's own. Waits for the host's own upload list, so the legacy fallback never refuses audio.
+  useSharedFiles(!off && published !== null, async ({ files: shared, text }) => {
+    if (text !== "") {
+      const now = field.current?.value ?? input;
+      edit(now.trim() === "" ? text : `${now}\n${text}`);
+    }
+    await addFiles(shared);
+  });
   function dropFile(n: number) {
     filesNow.current = filesNow.current.filter((f) => f.n !== n);
     setFiles(filesNow.current);

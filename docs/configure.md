@@ -1147,6 +1147,24 @@ Collie saves the file under `<state-dir>/uploads` with owner-only permissions an
 absolute path to your draft. The agent reads it from that path, because a terminal cannot take a
 pasted file. Uploads are swept 48 hours after they are written.
 
+### Share to Collie
+
+An installed Collie appears in the phone's share sheet (Android and other browsers with Web Share
+Target). To send a WhatsApp voice note, or a photo or document from another app:
+
+1. In the other app, choose **Share** on the item, then **Collie**.
+2. Collie opens on the session you set with **Open on launch**, or on the Dashboard when none is set.
+3. The shared files join that session's message box as if you had picked them, and any shared text
+   goes into the draft. On the Dashboard, open a session and they join its box.
+4. Tap **Send**. The files go up to the host when the box takes them, as picked files do, but the
+   agent gets nothing before you send.
+
+The files are checked as picked files are: the same types, the same `COLLIE_MAX_UPLOAD_MB`. Until a
+message box takes them, they stay on the phone, in the app's own storage, never on the host. A share
+is kept for one hour, and at most four files and 100 MB in all are kept from one share. Collie
+must have been opened once since it was installed, so its offline worker is running. Otherwise it
+says "The share did not reach Collie", and nothing was kept.
+
 To mark up a photo before you send it:
 
 1. Pick a photo with the paperclip, or paste one into the message box.

@@ -195,9 +195,10 @@ describe("the service worker's runtime caching", () => {
     .join("\n");
 
   it("registers the navigation fallback, the /fonts/ and /stt/ caches, and keeps /math/, /marks/ and /glyphs/ on first use", () => {
-    // Four `registerRoute` calls: three direct, and the one inside `keepOnFirstUse`, which serves the
-    // math engines, the theme characters and the glyph sets on the same terms and is called for those three.
-    expect(SW_CODE.match(/registerRoute\(/g)?.length).toBe(4);
+    // Five `registerRoute` calls: four direct (the fourth is Share to Collie's POST, lib/share-target.ts), and
+    // the one inside `keepOnFirstUse`, which serves the math engines, the theme characters and the glyph sets
+    // on the same terms and is called for those three.
+    expect(SW_CODE.match(/registerRoute\(/g)?.length).toBe(5);
     expect(SW_CODE).toContain("new NavigationRoute(createHandlerBoundToURL(");
     expect(SW_CODE).toContain('url.pathname.startsWith(under("/fonts/"))');
     expect(SW_CODE).toContain('url.pathname.startsWith(under("/stt/"))');
@@ -208,9 +209,15 @@ describe("the service worker's runtime caching", () => {
 
   it("opens the font and speech caches directly, the math and character caches through keepOnFirstUse, and never names an /api path", () => {
     const opened = [...SW_CODE.matchAll(/caches\.open\(([^)]*)\)/g)].map((m) => m[1]);
-    expect(new Set(opened)).toEqual(new Set(["FONT_CACHE", "STT_CACHE", "cacheName"]));
+    expect(new Set(opened)).toEqual(new Set(["FONT_CACHE", "STT_CACHE", "SHARE_CACHE", "cacheName"]));
     expect(SW_CODE).not.toMatch(/["'`]\/api\//);
     expect(SW_CODE).not.toMatch(/files\/image/);
+  });
+
+  it("answers only a same-origin POST to the share path, keeps it on the device and opens the app (fork)", () => {
+    expect(SW_CODE).toContain("url.origin === self.location.origin && url.pathname === SHARE_URL && request.method === \"POST\"");
+    expect(SW_CODE).toContain("Response.redirect(`${SHARE_BASE}?share=${id}`, 303)");
+    expect(SW_CODE).toMatch(/registerRoute\([\s\S]*?SHARE_URL[\s\S]*?"POST",\n\);/);
   });
 
   it("creates the speech cache for nobody: it looks before it opens, in the route and in the sweep", () => {

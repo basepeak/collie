@@ -14,6 +14,8 @@ import { loadDraft, loadDraftEntry, saveDraft } from "@/lib/drafts";
 import { __resetOperatorCommands } from "@/lib/operator-config";
 import { paneKeySink } from "@/lib/shortcuts/registry";
 import { server } from "@/test/setup";
+import { PENDING_KEY as SHARE_PENDING_KEY } from "@/lib/share-inbox";
+import { storeShare } from "@/lib/share-target";
 import { fixtureServers, recordedSends, sendAnswer, sendHandler, type SentRequest } from "@/test/handlers";
 import { CrewProvider } from "./crew-provider";
 import { Composer, type ComposerHandle } from "./composer";
@@ -7430,5 +7432,51 @@ describe("Composer — Enter sends (ADR 0157)", () => {
     await user.type(field(), "go");
     expect(fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true })).toBe(false);
     await waitFor(() => expect(props.onSent).toHaveBeenCalledTimes(1));
+  });
+});
+
+// SHARE TO COLLIE (fork, lib/share-target.ts): a voice note from the phone's share sheet joins the terminal
+// composer through the picker's own path, its words after the draft's.
+describe("Composer — a share from the phone", () => {
+  const SHARE_ID = "0123abcd-0123-4abc-8def-0123456789ab";
+  beforeEach(() => {
+    __resetOperatorCommands();
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    __resetOperatorCommands();
+    vi.unstubAllGlobals();
+  });
+
+  async function share(text: string) {
+    const map = new Map<string, Response>();
+    const cache = {
+      put: async (r: Request, res: Response) => void map.set(r.url, res),
+      match: async (r: Request) => map.get(r.url)?.clone(),
+      delete: async (r: Request) => map.delete(r.url),
+      keys: async () => [...map.keys()].map((u) => new Request(u)),
+    };
+    vi.stubGlobal("caches", { open: async () => cache });
+    const voice = new File([new Uint8Array([0x4f, 0x67, 0x67, 0x53])], "PTT-WA0003.opus", { type: "audio/ogg" });
+    await storeShare(cache, `${location.origin}/`, { files: [voice], text }, Date.now(), SHARE_ID);
+    sessionStorage.setItem(SHARE_PENDING_KEY, SHARE_ID);
+  }
+
+  it("uploads the shared voice note and puts the shared words in the draft", async () => {
+    let uploads = 0;
+    server.use(
+      http.get("/api/config", () =>
+        HttpResponse.json({ push: false, vapidPublicKey: "", upload: { maxBytes: 10 * 1024 * 1024, imageTypes: ["png"], audioTypes: ["ogg", "opus"], textTypes: ["md"] } }),
+      ),
+      http.post(/\/api\/pane\/[^/]+\/upload$/, () => {
+        uploads += 1;
+        return HttpResponse.json({ ok: true, path: "/state/uploads/w1_p1-mabc1-0123abcd.opus" });
+      }),
+    );
+    await share("listen to this");
+    renderComposer();
+    await waitFor(() => expect(uploads).toBe(1));
+    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toContain("listen to this"));
+    expect(sessionStorage.getItem(SHARE_PENDING_KEY)).toBeNull();
   });
 });

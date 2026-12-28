@@ -1,5 +1,6 @@
 import { createBrowserRouter, replace, type RouteObject } from "react-router";
-import { applyLaunch } from "@/lib/launch-pane";
+import { applyLaunch, currentLaunch } from "@/lib/launch-pane";
+import { applyShare } from "@/lib/share-inbox";
 
 import { basePath } from "@/lib/base-path";
 import { lazyScreen } from "@/lib/lazy-route";
@@ -245,6 +246,8 @@ export const routes: RouteObject[] = [
 // Created once at module scope so the idle-lock in App can unmount/remount RouterProvider without
 // losing the current location (the router instance retains it; loaders re-run fresh on remount).
 // A cold start opens the session this device named for launch (fork, lib/launch-pane.ts), before the router reads the address.
+// A share from the phone's share sheet (fork, lib/share-target.ts) opens the launch session too, with its files waiting.
+applyShare(basePath(), currentLaunch());
 applyLaunch(basePath());
 
 export const router = createBrowserRouter(routes, {
