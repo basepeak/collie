@@ -1,0 +1,17 @@
+[0m[38;2;255;255;255m⏺ [0mThe review is done and the branch is ready.
+
+  Every check passed, and the reviews found nothing that blocks a merge.
+
+[0m[38;2;153;153;153m✻ Baked for 59m 25s · done 8:26 PM[0m
+
+[0m[38;2;153;153;153m● Compacted while idle, before the prompt cache expired · turn off with "idleCompaction": false in settings.json[0m
+                                                                                                                                       [0m[38;2;153;153;153m[-][0m
+[0m[38;2;177;185;249m✦ [0m[38;2;153;153;153mHeads up · [0mA routine can now post to a shared channel that other people read, so check what it sends before you turn it
+  on again.
+  [0m[38;2;177;185;249m1[0m: Learn more   [0m[38;2;177;185;249m2[0m: Knew this already   [0m[38;2;177;185;249m0[0m: Dismiss
+                                                                                          [0m[38;2;255;193;7mUpdate available · run [0m[1m[38;2;255;193;7mbrew upgrade claude-code[0m
+[0m[38;2;136;136;136m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+❯
+[0m[38;2;136;136;136m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[38;2;153;153;153mctx:0% | 7d:27% | …/user/project@main | Opus 5.5 | user@host[0m
+  [0m[38;2;255;107;128m⏵⏵ bypass permissions on[0m[38;2;153;153;153m (shift+tab to cycle)[0m

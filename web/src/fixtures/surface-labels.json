@@ -310,6 +310,11 @@
    "version": "unversioned",
    "state": "draft"
   },
+  "claude--heads-up-update-available--w139.txt": {
+   "harness": "claude",
+   "version": "unversioned",
+   "state": "idle"
+  },
   "claude--idle-background-shell.txt": {
    "harness": "claude",
    "version": "unversioned",

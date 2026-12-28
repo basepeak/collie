@@ -262,6 +262,22 @@
   }
  },
  {
+  "fixture": "claude--heads-up-update-available--w139.txt",
+  "frame": {
+   "top": 12,
+   "prompt": 13,
+   "bottom": 14,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 15,
+    "last": 16
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--idle-background-shell.txt",
   "frame": {
    "top": 9,

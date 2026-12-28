@@ -1709,5 +1709,10 @@
     "fixture": "claude--v2358-ask-tabs-revisit--w428.txt",
     "detector": "wizard",
     "region": "  Ask  Phone ✔   Colour   Notes   Close   Submit\n\n  │ The new build is on the phone now.\n  │ Did you close Collie fully and open it again, and does the chat read well from the top to the bottom of the screen without any bars or gaps between the lines of the reply?\n    1. Reopened, looks good\n       The fix is confirmed on your phone.\n  ❯ 2. Not tried yet ✔\n       I name it in the report as the one step left for you.\n    3. Reopened, still bad\n       This chat stays open and I look for the cause; please send a fresh screenshot of the whole screen so I can compare it with the one from before.\n    4. Type something else\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"
+  },
+  {
+    "fixture": "claude--heads-up-update-available--w139.txt",
+    "detector": "menu",
+    "region": "✦ Heads up · A routine can now post to a shared channel that other people read, so check what it sends before you turn it\n  on again.\n  1: Learn more   2: Knew this already   0: Dismiss\n                                                                                          Update available · run brew upgrade claude-code\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯\n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
   }
 ]

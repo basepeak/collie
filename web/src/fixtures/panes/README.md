@@ -4769,3 +4769,13 @@ saved to the lab's own config folder; the checklist was left with Esc, nothing r
 | `claude--v2351-auto-mode-setup-review--w94.txt` | `Review proposed auto-mode setup`, the whole proposal on screen: Confirm, Cancel |
 | `claude--v2351-auto-mode-setup-review-cut--w54.txt` | The same on a pane of 54 columns and 38 rows: Claude prints `↑ 19 more lines` and the title and the allow carve-outs scroll away. No menu lifts (the generic menu finds no top), which is what ADR 0151 rule 7 asks of a Confirm over rules out of sight; the unread-dialog card offers Esc |
 | `claude--v2351-dialog-over-box-six-rows-under--w94.txt` | The offer over the box with a five-row statusline and the mode row under it: no card can bind, so the unread-dialog card offers Esc |
+
+## A Heads up notice over the Homebrew update offer (2026-12-17)
+
+Claude Code right-aligns a status row between a Heads up notice and the input box, built from pieces
+joined by ` · `. A package manager's `Update available · run …` offer is one such piece; the box stays live
+under the notice.
+
+| Fixture | Source | State |
+| --- | --- | --- |
+| `claude--heads-up-update-available--w139.txt` | **Captured** from a live Herdr pane (Claude Code version not recorded), every word of the transcript, the notice and the statusline replaced; the rows from `[-]` down keep their bytes | `Update available · run brew upgrade claude-code` under the notice, the box empty |

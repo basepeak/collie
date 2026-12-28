@@ -21,6 +21,9 @@
 // or that hint alone, or Claude's right-aligned context field `4% until auto-compact`, 2.1.317) between
 // its keys and the box. On macOS Claude Code draws the head's bullet as `⏺`, not `●`, so the head takes
 // either.
+//
+// A package manager's install offers its update as a command, `Update available · run brew upgrade
+// claude-code`, as one more piece of that middot-joined row; a row with one other piece fails closed.
 
 import { lineText, type StyledLine } from "../../blocks";
 import { readCuesFor } from "../../surface/cues";
