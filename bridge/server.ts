@@ -5922,6 +5922,16 @@ export function startServer(opts: {
         return text("not found", 404);
       }
 
+      // ── Share to Collie, with no service worker (fork, web/src/lib/share-target.ts) ──
+      // The phone's share sheet POSTs shared files to `share`, and the app's service worker answers it on the
+      // device. A POST that reaches the bridge means no worker took it (a first visit, a cleared app): the
+      // files are not read, kept or forwarded, and the app is opened with `?share=none` so it can say so.
+      // Relative, so it resolves under the mount. No gate: it reads nothing and changes nothing.
+      if (pathname === "/share" && req.method === "POST") {
+        await req.body?.cancel().catch(() => {});
+        return secure(new Response(null, { status: 303, headers: { location: "./?share=none", "cache-control": "no-store" } }));
+      }
+
       // ── Reserved for a fronting proxy's sign-in page ─────────────────────
       // `/auth/` is the one path the service worker always passes to the network (web/src/lib/
       // sw-routes.ts), so it is the only address an installed PWA can reach when a proxy in front of
