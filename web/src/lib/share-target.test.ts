@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,7 +8,6 @@ import {
   readShareForm,
   SHARE_FILES_FIELD,
   SHARE_MAX_FILES,
-  SHARE_TARGET,
   SHARE_TEXT_MAX,
   SHARE_TTL_MS,
   shareCacheName,
@@ -143,12 +145,16 @@ describe("storeShare / takeShare", () => {
   });
 });
 
-describe("SHARE_TARGET (the manifest's share_target)", () => {
+describe("the manifest's share_target (vite.config.ts)", () => {
+  // Read as text: the config cannot import this module (the build loads it on its own, cli/build.test.ts).
+  const config = readFileSync(join(import.meta.dirname, "..", "..", "vite.config.ts"), "utf8");
+  const block = config.slice(config.indexOf("share_target: {"), config.indexOf('display: "standalone"'));
+
   it("posts multipart to the share path, with the files in the field the worker reads", () => {
-    expect(SHARE_TARGET.action).toBe("./share");
-    expect(SHARE_TARGET.method).toBe("POST");
-    expect(SHARE_TARGET.enctype).toBe("multipart/form-data");
-    expect(SHARE_TARGET.params.files.map((f) => f.name)).toEqual([SHARE_FILES_FIELD]);
-    expect(SHARE_TARGET.params.files[0]?.accept).toEqual(expect.arrayContaining(["audio/*", ".opus", ".ogg"]));
+    expect(block).toContain(`action: "./share",`);
+    expect(block).toContain(`method: "POST",`);
+    expect(block).toContain(`enctype: "multipart/form-data",`);
+    expect(block).toContain(`name: "${SHARE_FILES_FIELD}",`);
+    for (const kind of ["audio/*", ".opus", ".ogg"]) expect(block).toContain(`"${kind}",`);
   });
 });

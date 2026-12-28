@@ -1,6 +1,6 @@
 // ── SHARE TO COLLIE (fork): the phone's share sheet as a way in ─────────────────────────────────
 //
-// The installed app is a Web Share Target ({@link SHARE_TARGET}, vite.config.ts): a WhatsApp voice note,
+// The installed app is a Web Share Target (vite.config.ts `share_target`): a WhatsApp voice note,
 // a photo or a PDF shared from another app is POSTed as multipart to `<mount>share`.
 //
 // 1. The service worker (src/sw.ts, {@link receiveShare}) answers it without the network. It keeps the
@@ -33,7 +33,7 @@ export const SHARE_QUERY = "share";
 export const SHARE_NONE = "none";
 /** The id the worker answers with when it took the share but could keep nothing of it. */
 export const SHARE_FAILED = "failed";
-/** The form field the files arrive in. */
+/** The form field the files arrive in: the manifest's `share_target.params.files[0].name` (vite.config.ts). */
 export const SHARE_FILES_FIELD = "files";
 /** The most files one share keeps: what one send to a durable agent carries. */
 export const SHARE_MAX_FILES = 4;
@@ -43,43 +43,6 @@ export const SHARE_MAX_BYTES = 100 * 1024 * 1024;
 export const SHARE_TEXT_MAX = 4000;
 /** A share nobody took is gone after this long. */
 export const SHARE_TTL_MS = 60 * 60 * 1000;
-
-/**
- * The manifest's `share_target` (vite.config.ts). `accept` is the kinds the bridge takes (bridge/uploads.ts);
- * the bridge still sniffs every file, so this list only decides where Collie shows up in the share sheet.
- */
-export const SHARE_TARGET = {
-  action: `./${SHARE_PATH}`,
-  method: "POST" as const,
-  enctype: "multipart/form-data",
-  params: {
-    title: "title",
-    text: "text",
-    url: "url",
-    files: [
-      {
-        name: SHARE_FILES_FIELD,
-        accept: [
-          "audio/*",
-          "image/*",
-          "application/pdf",
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-          "application/vnd.oasis.opendocument.text",
-          "application/vnd.oasis.opendocument.spreadsheet",
-          "application/vnd.oasis.opendocument.presentation",
-          "text/*",
-          ".ogg",
-          ".opus",
-          ".m4a",
-          ".mp3",
-          ".wav",
-        ],
-      },
-    ],
-  },
-};
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
