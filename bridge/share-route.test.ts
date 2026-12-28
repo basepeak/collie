@@ -93,9 +93,12 @@ describe("POST /share with no service worker", () => {
   });
 
   test("a GET of /share is the app shell's business, not this route's", async () => {
+    // The same answer as any other app path: the shell, or its 503 build hint where web/dist was not built (CI).
     const res = await fetch(`${base}/share`, { redirect: "manual" });
+    const other = await fetch(`${base}/some-app-path`, { redirect: "manual" });
     await res.body?.cancel();
+    await other.body?.cancel();
     expect(res.headers.get("location")).toBeNull();
-    expect(res.status).toBeLessThan(500);
+    expect(res.status).toBe(other.status);
   });
 });
