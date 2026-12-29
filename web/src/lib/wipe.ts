@@ -70,6 +70,7 @@ import {
 } from "@/lib/pairing";
 import { rememberEndpoint } from "@/lib/push-endpoint";
 import { paneScopeKey, type Scope } from "@/lib/scope";
+import { forgetShares } from "@/lib/share-inbox";
 
 /** Why a wipe runs. See the header for who calls each one. */
 export type WipeReason = "unpair" | "revoked" | "expired" | "password";
@@ -234,6 +235,14 @@ const BUILT_IN: readonly (readonly [string, WipeCleaner])[] = [
     (context) => {
       if (context.reason === "password") forgetChatSilhouette(paneScopeKey(context.pane.scope, context.pane.paneId));
       else forgetAllChatSilhouettes();
+    },
+  ],
+  [
+    // Share to Collie (fork, lib/share-inbox.ts): the waiting share id (sessionStorage) and files confirmed but not
+    // yet taken by a composer (memory). The shared files themselves are in Cache Storage, cleared below.
+    "shares",
+    (context) => {
+      if (context.reason !== "password") forgetShares();
     },
   ],
   [

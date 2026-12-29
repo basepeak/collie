@@ -92,6 +92,7 @@ import {
   uploadLimits,
 } from "@/lib/attachments";
 import { ctrlPresetsFor } from "@/lib/operator-keys";
+import { useSharedFiles } from "@/hooks/use-shared-files";
 import { useKeyBoard } from "@/lib/key-board-store";
 import { isDestructiveInput } from "@/lib/destructive";
 import { asksSendAgain, forgetUnknownSend, rememberUnknownSend, SEND_AGAIN_CONFIRM_DELAY_MS, sendAgainId, sentForm } from "@/lib/send-again";
@@ -2068,8 +2069,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // that publishes nothing (older than the field, or the read has not landed) `uploadLimits` answers
   // with the contract that shipped before attachments — images, 10 MB — so the button is never
   // dead and never offers what this host would refuse.
-  const limits = uploadLimits(useUploadCapability());
+  const published = useUploadCapability();
+  const limits = uploadLimits(published);
   const accept = acceptAttribute(limits);
+  // A share the operator confirmed (fork, components/share-sheet.tsx): its words after the draft's own, its files
+  // through the picker's path (a photo opens the edit sheet as a picked one does). Waits for the host's own upload
+  // list and an open, writable box.
+  useSharedFiles(!locked && !offline && !startHeld && !direct.active && published !== null, async ({ files, text: words }) => {
+    if (words !== "") updateInputFrom((prev) => (prev.trim() === "" ? words : `${prev}\n${words}`));
+    await presentFiles(files, true);
+  });
   // Whether the attach button ASKS. On a host that takes images and nothing else there is one
   // answer, so it opens the camera roll and no sheet is drawn.
   const asksWhich = offersFiles(limits);
