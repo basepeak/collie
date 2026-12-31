@@ -90,6 +90,8 @@ function noMenuForBlind(name: string, label: Label, screen: string): boolean {
 
 type Mutation = "insert-row" | "warning-under-command" | "right-clock" | "ansi-noise" | "rewrap" | "cut-top";
 const MUTATIONS: readonly Mutation[] = ["insert-row", "warning-under-command", "right-clock", "ansi-noise", "rewrap", "cut-top"];
+/** A glyph of the Box Drawing block: a row that holds one is part of a program's frame. */
+const FRAME_GLYPH = /[─-╿]/u;
 const NOISE = ["\u001b[1m", "\u001b[0m", "\u001b[2m", "\u001b[38;5;141m", "\u001b[48;2;30;30;30m", "\u001b[22m"];
 
 function bottomIndex(rows: readonly string[], rng: Rng, span: number): number {
@@ -132,12 +134,16 @@ export function mutate(raw: string, mutation: Mutation, rng: Rng): string {
         })
         .join("\n");
     case "rewrap": {
+      // A text row wraps at the new width. A row that holds a box-drawing glyph is a program's own frame
+      // (an input box's border, a panel's side): the program redraws it at the new width and no terminal
+      // wraps it into rows of its pieces, so it stays as drawn. A border cut into three rule rows reads
+      // as no box at all, which is a screen no agent draws (seed 609647631).
       const width = rng.pick([40, 60, 100]);
       return rows
         .map(plain)
         .flatMap((row) => {
           const chars = [...row];
-          if (chars.length <= width) return [row];
+          if (chars.length <= width || FRAME_GLYPH.test(row)) return [row];
           const out: string[] = [];
           for (let i = 0; i < chars.length; i += width) out.push(chars.slice(i, i + width).join(""));
           return out;
@@ -273,6 +279,14 @@ describe("M102-15 part 1c, mutated captures of the corpus", () => {
     const a = casesOf(42).map((c) => c.screen);
     const b = casesOf(42).map((c) => c.screen);
     expect(a).toEqual(b);
+  });
+
+  test("a re-wrap keeps a frame row whole and wraps a text row", () => {
+    const rule = "─".repeat(119);
+    const text = "x".repeat(119);
+    const out = mutate([text, rule, "❯ ", rule].join("\n"), "rewrap", rngOf(1)).split("\n");
+    expect(out.filter((row) => row === rule)).toHaveLength(2);
+    expect(out.length).toBeGreaterThan(4);
   });
 
   test("I4: no override is refused on a screen with no menu sign for a reason outside the known-red buckets", async () => {
