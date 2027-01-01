@@ -354,7 +354,8 @@ describe("a reopened log", () => {
     // The torn fragment is one unreadable line; both whole rows around it are read.
     expect(itemIds(await rows(path))).toEqual(["i1", "i2"]);
     const lines = (await readFile(path, "utf8")).split("\n");
-    expect(lines.filter((line) => line.startsWith('{"k":"item","at":"2026')).length).toBe(3);
+    // The fragment, then the two whole rows: every one starts a line (written rows carry today's year, not 2026).
+    expect(lines.filter((line) => line.startsWith('{"k":"item","at":"')).length).toBe(3);
   });
 
   test("the log outlives the object that wrote it and the pane it describes", async () => {
