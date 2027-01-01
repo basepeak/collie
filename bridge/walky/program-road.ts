@@ -6,9 +6,10 @@
 // same three answers a Send Protocol gives: an outcome, a stored state, and a take-back.
 //
 // The driver holds nothing. Where a terminal's Send Protocol holds a send over a draft or a running turn, the
-// driver either takes it (a running turn queues it, WIRE.md 7.4) or refuses `not_free`: an ask waits for an
-// answer, or the bridge cannot read the program's state now. Both pass, so this road holds the message itself:
-// `held` with `not_free`, tried again every {@link PROGRAM_RETRY_MS} while delivery polls, on delivery's one
+// driver either takes it (a running turn queues it, WIRE.md 7.4) or refuses `not_free` (an ask waits for an
+// answer, or the bridge cannot read the program's state now) or `busy` (another send or answer on the same
+// conversation holds its lock: the owner's own message, one second earlier). All pass, so this road holds the
+// message itself: `held` with the refusal's reason, tried again every {@link PROGRAM_RETRY_MS} while delivery polls, on delivery's one
 // clock. Every try is a new request id derived from the send id, because a request id the store settled is
 // never run again. A take-back ends the hold; a try already running ends as it ends.
 //
@@ -56,9 +57,12 @@ export function tryIdOf(sendId: string, attempt: number): string {
   return attempt === 0 ? sendId : `${sendId}-r${String(attempt)}`;
 }
 
+/** The driver refusals this road holds and tries again, rather than ending: the program cannot take it yet. */
+const HOLDABLE: ReadonlySet<string> = new Set(["not_free", "busy"]);
+
 /** A driver refusal this road holds and tries again, rather than ending: the program cannot take it yet. */
 function holdable(result: SendResult): boolean {
-  return result.outcome === "refused" && result.reason === "not_free";
+  return result.outcome === "refused" && result.reason !== undefined && HOLDABLE.has(result.reason);
 }
 
 export class ProgramRoad {
@@ -69,7 +73,7 @@ export class ProgramRoad {
     private readonly retryMs = PROGRAM_RETRY_MS,
   ) {}
 
-  /** Try the send once. `not_free` answers `held`, and the road keeps it to try again on {@link state}. */
+  /** Try the send once. `not_free` or `busy` answers `held`, and the road keeps it to try again on {@link state}. */
   async send(handle: ProgramHandle, target: Held["target"], sendId: string, text: string, walky?: WalkyOrigin): Promise<SendResult> {
     this.sweep();
     const held: Held = { handle, target, text, walky, state: { outcome: "held", reason: "not_free" }, tries: 0, lastTry: 0, running: false, cancelled: false };
@@ -129,7 +133,7 @@ export class ProgramRoad {
     }
     // Still held: a take-back that came meanwhile ends it; else it waits for the next poll.
     if (holdable(result)) {
-      held.state = held.cancelled ? { outcome: "cancelled" } : { outcome: "held", reason: "not_free" };
+      held.state = held.cancelled ? { outcome: "cancelled" } : { outcome: "held", reason: result.reason === "busy" ? "busy" : "not_free" };
       return;
     }
     held.state = result;
