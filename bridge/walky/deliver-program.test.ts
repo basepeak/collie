@@ -124,7 +124,7 @@ describe("ProgramRoad", () => {
     const handle: ProgramHandle = async (request) => {
       seen.push(request.id);
       const next = answers.shift() ?? "sent";
-      return next === "not_free" ? { receipt: { outcome: "refused", reason: "not_free" } } : { receipt: { outcome: next } };
+      return next === "not_free" || next === "busy" ? { receipt: { outcome: "refused", reason: next } } : { receipt: { outcome: next } };
     };
     return { handle, seen };
   }
@@ -154,6 +154,18 @@ describe("ProgramRoad", () => {
     expect(road.state(SEND)).toEqual({ outcome: "sent" });
     expect(d.seen).toEqual([SEND, tryIdOf(SEND, 1), tryIdOf(SEND, 2)]);
     expect(d.seen.every((id) => /^[A-Za-z0-9_-]{8,64}$/u.test(id))).toBe(true);
+  });
+
+  test("busy (another send holds the conversation's lock) is held and tried again, never dropped", async () => {
+    let now = 0;
+    const road = new ProgramRoad(() => now, 2000);
+    const d = driver(["busy", "sent"]);
+    expect(await road.send(d.handle, target, SEND, "hi")).toEqual({ outcome: "held", reason: "busy" });
+    now = 2000;
+    road.state(SEND);
+    await flush();
+    expect(road.state(SEND)).toEqual({ outcome: "sent" });
+    expect(d.seen).toEqual([SEND, tryIdOf(SEND, 1)]);
   });
 
   test("a held send taken back ends cancelled and is not tried again", async () => {
