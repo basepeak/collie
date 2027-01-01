@@ -9,9 +9,9 @@
 // driver either takes it (a running turn queues it, WIRE.md 7.4) or refuses `not_free` (an ask waits for an
 // answer, or the bridge cannot read the program's state now) or `busy` (another send or answer on the same
 // conversation holds its lock: the owner's own message, one second earlier). All pass, so this road holds the
-// message itself: `held` with the refusal's reason, tried again every {@link PROGRAM_RETRY_MS} while delivery polls, on delivery's one
-// clock. Every try is a new request id derived from the send id, because a request id the store settled is
-// never run again. A take-back ends the hold; a try already running ends as it ends.
+// message itself: `held` with the refusal's reason, tried again every {@link PROGRAM_RETRY_MS} while delivery
+// polls, on delivery's one clock. Every try is a new request id derived from the send id, because a request
+// id the store settled is never run again. A take-back ends the hold; a try already running ends as it ends.
 //
 // What it does not keep: the holds live in memory. A restart ends an unsettled walky send as delivery ends
 // every one (`inbox-only`), and for a durable agent that inbox is the end of the road.
@@ -133,7 +133,7 @@ export class ProgramRoad {
     }
     // Still held: a take-back that came meanwhile ends it; else it waits for the next poll.
     if (holdable(result)) {
-      held.state = held.cancelled ? { outcome: "cancelled" } : { outcome: "held", reason: result.reason === "busy" ? "busy" : "not_free" };
+      held.state = held.cancelled ? { outcome: "cancelled" } : { outcome: "held", reason: result.reason };
       return;
     }
     held.state = result;
